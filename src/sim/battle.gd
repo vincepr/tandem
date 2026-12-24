@@ -479,7 +479,7 @@ func _watch_code(slot: String, mount: Dictionary) -> void:
 
 func _burn(dt: float) -> void:
 	for room: String in fires.keys():
-		var growth := 4.0
+		var growth := 1.5 if solo else 4.0
 		if has("sprinkler"):
 			growth = -5.0
 		if breaches.has(room):
@@ -644,7 +644,7 @@ func _land_on_us(shot: Dictionary) -> void:
 	for n: int in crew:
 		if lay.room_at(crew[n].pos) == shot.to:
 			_hurt_crew(n, 14.0 * gun.dmg)
-	if rng.randf() < gun.get("fire", 0.0):
+	if rng.randf() < gun.get("fire", 0.0) * (0.6 if solo else 1.0):
 		_ignite(shot.to, 35.0)
 	if rng.randf() < gun.get("breach", 0.0) and not breaches.has(shot.to):
 		breaches[shot.to] = 0.0
