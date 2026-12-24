@@ -55,6 +55,7 @@ const ICONS := {
 }
 
 static var body: Font = load("res://assets/fonts/ChakraPetch-Medium.ttf")
+static var _boxes: Dictionary = {}       ## Style boxes drawn every frame.
 static var bold: Font = load("res://assets/fonts/ChakraPetch-Bold.ttf")
 
 
@@ -92,7 +93,10 @@ static func write(on: CanvasItem, text: String, at: Vector2, size: int, color: C
 
 
 static func box(on: CanvasItem, rect: Rect2, fill: Color, line := Color.TRANSPARENT, width := 0.0, radius := 8) -> void:
-	on.draw_style_box(flat(fill, line, int(width), radius, 0), rect)
+	var key := [fill, line, int(width), radius]
+	if not _boxes.has(key):
+		_boxes[key] = flat(fill, line, int(width), radius, 0)
+	on.draw_style_box(_boxes[key], rect)
 
 
 static func flat(fill: Color, line := Color.TRANSPARENT, width := 0, radius := 8, pad := 14) -> StyleBoxFlat:

@@ -85,10 +85,13 @@ func _engine_flames(f: Dictionary) -> void:
 
 
 func _rooms(f: Dictionary) -> void:
+	var taken: Array = ours.lay.stations.values()
 	for letter: String in ours.lay.rooms:
 		var first: Vector2i = ours.lay.rooms[letter][0]
 		for t: Vector2i in ours.lay.rooms[letter]:
-			if t.y > first.y or (t.y == first.y and t.x < first.x):
+			# Lowest row first, then left, but rather not under a console.
+			var better := Vector3(float(t not in taken), t.y, -t.x) > Vector3(float(first not in taken), first.y, -first.x)
+			if better:
 				first = t
 		Look.write(self, ours.lay.room_name(letter), ours.at(Vector2(first) + Vector2(0.12, 0.8)), int(ours.px * 0.2), Color(Look.TEXT, 0.55), 1, Look.body)
 	for room: String in f.breaches:

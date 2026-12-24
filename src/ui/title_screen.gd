@@ -71,6 +71,7 @@ func _start(c: VBoxContainer) -> void:
 		Game.search(true)
 		_join_page(), 26))
 	c.add_child(Look.label("Both phones have to be in the same Wi-Fi. Without Wi-Fi: one of you turns on the hotspot, the other connects to it. No internet needed.", 16, Look.DIM, null, true))
+	c.add_child(Look.button("How a fight works", func() -> void: add_child(HelpPanel.new()), 18))
 	if Game._searching:
 		_join_page()
 
@@ -131,3 +132,4 @@ func _aboard(c: VBoxContainer, view: Dictionary) -> void:
 		var b := Look.button(one[0], func() -> void: Game.send({"c": "mode", "id": one[1]}), 20)
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		tests.add_child(b)
+	c.add_child(Look.button("How a fight works", func() -> void: add_child(HelpPanel.new()), 18))

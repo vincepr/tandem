@@ -542,7 +542,7 @@ func _run_foe(dt: float) -> void:
 		if foe.layer_p >= 1.0:
 			foe.layer_p = 0.0
 			foe.layers += 1
-	var rate := dt * (1.0 if foe_works("bridge") else 0.55) * (0.62 if solo else 1.0)
+	var rate := dt * (1.0 if foe_works("bridge") else 0.55) * (0.48 if solo else 1.0)
 	for i in foe.guns.size():
 		var gun: Dictionary = foe.guns[i]
 		var kind: Dictionary = them.guns[i]

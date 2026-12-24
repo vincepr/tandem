@@ -114,8 +114,8 @@ func _draw_over() -> void:
 		child.queue_free()
 	if _kind not in ["title", "wait"]:
 		var leave := Look.button("Leave", _ask_leave, 16)
-		leave.custom_minimum_size = Vector2(84, 40)
-		leave.position = Vector2(size.x - 98 - Look.insets(self).y, 78 if _kind == "battle" else 14)
+		leave.custom_minimum_size = Vector2(84, 38)
+		leave.position = Vector2(size.x - 98 - Look.insets(self).y, 84 if _kind == "battle" else 14)
 		_over.add_child(leave)
 	if _asking:
 		var lines := ["Leave the ship?", "The journey ends for both of you." if Game.state == "on" and not Game.view.get("solo", true) else "The journey is not saved."]
