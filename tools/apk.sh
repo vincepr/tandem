@@ -10,10 +10,11 @@ T="$(cd ../android-tools && pwd -W)"
 GODOT="${GODOT:-$HOME/Documents/games/Godot_v4.8-stable_mono_win64/Godot_v4.8-stable_mono_win64_console.exe}"
 JAVA="$(ls -d "$T"/jre/*/ | head -1)"; JAVA="${JAVA%/}"
 A="$T/appdata"; X="$A/Godot/export_templates/4.8.stable.mono"
-mkdir -p "$X" "$T/sdk/platform-tools" "$T/sdk/build-tools/35.0.0" build
+mkdir -p "$X" "$T/sdk/platforms/android-36" "$T/sdk/cmdline-tools/latest" "$T/sdk/platform-tools" "$T/sdk/build-tools/36.1.0" build
+[ -f "$T/templates/android_debug.apk" ] || python -I "$T/fetch.py" || exit 1
 [ -f "$X/android_debug.apk" ] || cp "$T/templates/android_debug.apk" "$X/"
 echo "4.8.stable.mono" > "$X/version.txt"
-touch "$T/sdk/platform-tools/adb.exe" "$T/sdk/build-tools/35.0.0/apksigner.bat"
+touch "$T/sdk/platforms/android-36/android.jar" "$T/sdk/platform-tools/adb.exe" "$T/sdk/build-tools/36.1.0/apksigner.bat"
 [ -f "$T/key.p12" ] || "$JAVA/bin/keytool" -genkeypair -keystore "$T/key.p12" -storetype PKCS12 -storepass tandem -alias tandem -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tandem test key" 2>/dev/null
 [ -f "$T/sign/Sign.class" ] || "$JAVA/bin/java" -jar "$T/dl/ecj.jar" -17 -cp "$T/dl/apksig.jar" -d "$T/sign" "$T/sign/Sign.java"
 cat > "$A/Godot/editor_settings-4.8.tres" <<S
