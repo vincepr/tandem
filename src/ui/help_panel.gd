@@ -32,5 +32,5 @@ func _ready() -> void:
 		r.add_child(words)
 		words.add_child(Look.label(line[1], 20, Look.TEXT, Look.bold))
 		words.add_child(Look.label(line[2], 17, Look.DIM, null, true))
-	c.add_child(Look.label("Drag on the left to run, or tap a place on the ship. The big button does what the place offers. PC: WASD, Space, Q, 1 to 4.", 17, Look.TWO, null, true))
+	c.add_child(Look.label("Drag on the left to run, or tap a place on the ship. The big button does what the place offers. On a PC the keys are written on the buttons.", 17, Look.TWO, null, true))
 	c.add_child(Look.button("Understood", queue_free))

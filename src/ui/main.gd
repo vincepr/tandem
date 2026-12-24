@@ -9,6 +9,8 @@ var _kind := ""
 var _over := Control.new()
 var _back: ColorRect
 var _asking := false
+var _at := 0                       ## The button that keys and gamepad have picked, counted from the top.
+var _frame := Control.new()        ## Drawn around it.
 
 
 func _ready() -> void:
@@ -25,6 +27,12 @@ func _ready() -> void:
 	_over.mouse_filter = MOUSE_FILTER_IGNORE
 	_over.z_index = 10
 	add_child(_over)
+	_frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_frame.mouse_filter = MOUSE_FILTER_IGNORE
+	_frame.z_index = 20
+	_frame.draw.connect(_draw_frame)
+	add_child(_frame)
+	Hands.pressed.connect(_key)
 	resized.connect(_fit)
 	_fit()
 	Game.changed.connect(_refresh)
@@ -62,6 +70,76 @@ func _start_by_arguments() -> void:
 			Game.join(arg.get_slice("=", 1))
 
 
+# --- Menus by key and gamepad ----------------------------------------------------------------------------------------------------------
+
+## Everything that can be pressed now: only what lies on top, from top to bottom.
+func _buttons() -> Array:
+	var top: Node = _screen
+	if _asking or Game.paused():
+		top = _over
+	elif _screen and _kind != "battle":
+		for child in _screen.get_children():
+			if child is FitPanel or child is HelpPanel:
+				top = child
+	elif _kind == "battle":
+		return []
+	return top.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not b.disabled and not b.is_queued_for_deletion() and not _dying(b)) if top else []
+
+
+func _dying(node: Node) -> bool:
+	while node and node != self:
+		if node.is_queued_for_deletion():
+			return true
+		node = node.get_parent()
+	return false
+
+
+func _process(_dt: float) -> void:
+	_frame.queue_redraw()
+
+
+func _key(means: Array) -> void:
+	var all := _buttons()
+	if all.is_empty():
+		return
+	_at = clampi(_at, 0, all.size() - 1)
+	match means[0]:
+		"up", "down", "left", "right":
+			_at = _next(all, {"up": Vector2.UP, "down": Vector2.DOWN, "left": Vector2.LEFT, "right": Vector2.RIGHT}[means[0]])
+		"main":
+			(all[_at] as Button).pressed.emit()
+
+
+## The nearest button in that direction; straight ahead counts more than sideways.
+func _next(all: Array, way: Vector2) -> int:
+	var from := (all[_at] as Button).get_global_rect()
+	var best := _at
+	var least := INF
+	for i in all.size():
+		var to := (all[i] as Button).get_global_rect()
+		var gap := to.get_center() - from.get_center()
+		var ahead := gap.dot(way)
+		if i == _at or ahead < 6.0:
+			continue
+		# Rows of different width: what counts sideways is the gap between them, not between their middles.
+		var beside := maxf(0.0, maxf(to.position.x - from.end.x, from.position.x - to.end.x)) if way.x == 0.0 else maxf(0.0, maxf(to.position.y - from.end.y, from.position.y - to.end.y))
+		var cost := ahead + beside * 3.0
+		if cost < least:
+			least = cost
+			best = i
+	return best
+
+
+func _draw_frame() -> void:
+	if Hands.device == "":
+		return
+	var all := _buttons()
+	if all.is_empty():
+		return
+	_at = clampi(_at, 0, all.size() - 1)
+	Look.box(_frame, (all[_at] as Button).get_global_rect().grow(6), Color.TRANSPARENT, Look.of_player(Game.me), 4, 14)
+
+
 func _refresh() -> void:
 	var kind := "title"
 	if Game.state == "on" or Game.paused():
@@ -71,6 +149,7 @@ func _refresh() -> void:
 	if kind == "end":
 		kind = "told"
 	if kind != _kind or _screen == null:
+		_at = 0
 		_kind = kind
 		if _screen:
 			_screen.queue_free()

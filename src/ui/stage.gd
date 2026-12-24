@@ -8,6 +8,7 @@ var spots: Dictionary = {}          ## player -> position in tiles, as shown (sm
 var faces: Dictionary = {}          ## player -> angle
 var steps: Dictionary = {}          ## player -> way walked, for the feet
 var aiming := false
+var marked := ""                    ## Room that keys or gamepad aim at.
 var goal := Vector2.INF             ## Where a tap sends me.
 
 var _sparks: Array = []             ## {p, v, t, life, c, r}
@@ -205,7 +206,7 @@ func _foe_rooms(f: Dictionary) -> void:
 			if state.ion > 0.0:
 				draw_rect(rect, Color(Look.SHIELD, 0.2 + 0.15 * beat))
 			if aiming:
-				draw_rect(rect.grow(-1.0), Color(Look.AMBER, 0.1 + 0.16 * beat))
+				draw_rect(rect.grow(-1.0), Color(Look.AMBER, 0.5 if letter == marked else (0.1 + 0.16 * beat if marked == "" else 0.08)))
 		if state.burn > 0.0:
 			_flame(at + Vector2(foe.px * 0.4, foe.px * 0.3), foe.px * 0.5, at.x)
 		if system:

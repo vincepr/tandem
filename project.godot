@@ -15,6 +15,7 @@ config/icon="res://assets/icon.png"
 
 Game="*res://src/net/game.gd"
 Sfx="*res://src/ui/sfx.gd"
+Hands="*res://src/ui/hands.gd"
 
 [display]
 

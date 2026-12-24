@@ -2,7 +2,7 @@ class_name BattleScreen extends Control
 ## The fight as one player sees and steers it: our ship, theirs, and the controls around them.
 ##
 ## Touch: dragging anywhere on the left is a joystick, a short tap on our ship walks there. The round button on the right does whatever
-## the place where you stand offers. At Gunnery the rooms of the enemy are the buttons. Keyboard: WASD, Space, Q, 1-4.
+## the place where you stand offers. At Gunnery the rooms of the enemy are the buttons. Keyboard and gamepad come through `Hands`.
 ## Several fingers at once are normal here, so this screen reads touches itself instead of using Buttons.
 
 var _stage := Stage.new()
@@ -14,6 +14,7 @@ var _fingers: Dictionary = {}      ## touch index -> {start, at, what, stick}
 var _down: Dictionary = {}         ## button (0 main, 1 side) -> prompt id it was pressed on
 var _seen_fx := 0
 var _slot := ""                    ## The weapon a tap on the enemy fires.
+var _target := ""                 ## The room that keys and gamepad aim at.
 var _send_in := 0.0
 var _shake := 0.0
 var _needle := 0.0
@@ -30,6 +31,8 @@ func _ready() -> void:
 	_hud.draw.connect(_draw_hud)
 	add_child(_hud)
 	resized.connect(_place)
+	Hands.pressed.connect(_key.bind(true))
+	Hands.released.connect(_key.bind(false))
 
 
 func show_view(view: Dictionary) -> void:
@@ -98,11 +101,8 @@ func _rest_y(art: ShipArt) -> float:
 
 
 func _stick() -> Vector2:
-	var keys := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
-		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
-	if keys != Vector2.ZERO:
-		return keys.normalized()
+	if Hands.stick() != Vector2.ZERO:
+		return Hands.stick()
 	for finger: Dictionary in _fingers.values():
 		if finger.what == "stick":
 			return ((finger.at - finger.start) / 58.0).limit_length(1.0)
@@ -219,6 +219,9 @@ func _hear(f: Dictionary) -> void:
 func _pick_slot(f: Dictionary) -> void:
 	var prompt := _prompt(0)
 	_stage.aiming = prompt.get("kind", "") == "aim"
+	if not _stage.foe.lay.data.systems.has(_target):
+		_target = _stage.foe.lay.data.systems.find_key("weapons")
+	_stage.marked = _target if _stage.aiming and Hands.device != "" else ""
 	if not f.mounts.has(_slot) or not f.mounts[_slot].ready:
 		_slot = ""
 		for slot: String in f.mounts:
@@ -268,14 +271,37 @@ func _input(event: InputEvent) -> void:
 			finger.what = "stick"
 		if finger.what == "stick" and finger.at.distance_to(finger.start) > 58.0:
 			finger.start = finger.at + (finger.start - finger.at).limit_length(58.0)
-	elif event is InputEventKey and not event.echo:
-		var key: int = event.physical_keycode
-		if key in [KEY_SPACE, KEY_E]:
-			_button(0, event.pressed)
-		elif key == KEY_Q:
-			_button(1, event.pressed)
-		elif event.pressed and key >= KEY_1 and key <= KEY_4:
-			_symbol(key - KEY_1)
+
+
+## Keyboard and gamepad.
+func _key(means: Array, on: bool) -> void:
+	if not is_visible_in_tree() or Game.fight.is_empty() or _stage.ours == null or (on and (Game.paused() or Game.fight.result != "")):
+		return
+	var kind: String = _prompt(0).get("kind", "")
+	for what: String in means:
+		if kind == "code" and on and what.length() == 2 and what.begins_with("s"):
+			_symbol(int(what[1]))
+			return
+	match means[0]:
+		"main":
+			if kind == "aim" and on:
+				Game.send({"c": "fire", "slot": _slot, "room": _target})
+			else:
+				_button(0, on)
+		"side":
+			_button(1, on)
+		"target":
+			if on:
+				_target = _after(_stage.foe.lay.data.systems.keys(), _target)
+				Sfx.play("tap", -6.0)
+		"weapon":
+			if on:
+				_slot = _after(Game.fight.mounts.keys().filter(func(s: String) -> bool: return Game.fight.mounts[s].ready), _slot)
+				Sfx.play("tap", -6.0)
+
+
+func _after(list: Array, now: String) -> String:
+	return list[(list.find(now) + 1) % list.size()] if not list.is_empty() else ""
 
 
 func _touch(finger: int, at: Vector2) -> void:
@@ -476,13 +502,19 @@ func _draw_buttons() -> void:
 			_remark(prompt.say, middle, Look.DIM)
 		"aim":
 			Look.icon(_hud, "gunnery", at, 44, Look.AMBER)
-			_remark(prompt.say, middle, Look.AMBER)
+			if Hands.device == "":
+				_remark(prompt.say, middle, Look.AMBER)
+			else:
+				_remark("%s: fire at %s" % [Hands.key_for("main"), _stage.foe.lay.room_name(_target)], middle, Look.AMBER)
+				_remark("%s: other room" % Hands.key_for("target") + ("   %s: other weapon" % Hands.key_for("weapon") if _ready_count() > 1 else ""), at + Vector2(-62, 82), Look.DIM)
 		"code":
 			_remark(prompt.say, middle + Vector2(-20, -36), Look.TEXT)
 			for i in 4:
 				_hud.draw_circle(_symbol_at(i), 45, Look.INK)
 				_hud.draw_circle(_symbol_at(i), 42, Look.PANEL_UP)
 				Look.icon(_hud, "sym%d" % i, _symbol_at(i), 21, Look.SYMBOLS[i])
+				if Hands.device != "":
+					Look.write(_hud, Hands.key_for("s%d" % i), _symbol_at(i) + Vector2(0, 33), 14, Look.DIM)
 				_hud.draw_rect(Rect2(middle + Vector2(-68 + i * 26, -16), Vector2(20, 8)), Look.TWO if i < prompt.typed else Look.PANEL_UP)
 		"timing":
 			_remark(prompt.say if not prompt.has("jam") else "Too early or too late. Again!", middle, Look.TEXT if not prompt.has("jam") else Look.RED)
@@ -498,6 +530,8 @@ func _draw_buttons() -> void:
 			_hud.draw_circle(at, 80, Look.INK)
 			_hud.draw_circle(at + Vector2(0, 0 if pressed else -4), 74, tone if not pressed else tone.darkened(0.25))
 			Look.write(_hud, "HOLD" if kind == "hold" else "PRESS", at + Vector2(0, 0 if pressed else -4), 24, Look.INK)
+			if Hands.device != "":
+				Look.write(_hud, Hands.key_for("main"), at + Vector2(0, 26), 16, Look.INK)
 			if kind == "hold":
 				_hud.draw_arc(at, 82, -PI / 2, -PI / 2 + TAU * clampf(prompt.get("p", 0.0), 0.0, 1.0), 48, Color.WHITE, 8.0, true)
 			_remark(prompt.say, middle, Look.TEXT)
@@ -507,9 +541,15 @@ func _draw_buttons() -> void:
 		_hud.draw_circle(there, 48, Look.INK)
 		_hud.draw_circle(there, 44, Look.PANEL_UP if not _down.has(1) else Look.PANEL)
 		Look.icon(_hud, "repair" if str(side.id).begins_with("fix") else ("empty" if side.id == "drop" else "gunnery"), there + Vector2(0, -6), 14, Look.TEXT)
-		Look.write(_hud, "Repair" if str(side.id).begins_with("fix") else ("Drop" if side.id == "drop" else "Also"), there + Vector2(0, 22), 14, Look.TEXT)
+		Look.write(_hud, "Repair" if str(side.id).begins_with("fix") else ("Drop" if side.id == "drop" else "Also"), there + Vector2(0, 18), 14, Look.TEXT)
+		if Hands.device != "":
+			Look.write(_hud, Hands.key_for("side"), there + Vector2(0, 34), 14, Look.DIM)
 		if side.kind == "hold":
 			_hud.draw_arc(there, 48, -PI / 2, -PI / 2 + TAU * clampf(side.get("p", 0.0), 0.0, 1.0), 32, Color.WHITE, 5.0, true)
+
+
+func _ready_count() -> int:
+	return Game.fight.mounts.values().filter(func(m: Dictionary) -> bool: return m.ready).size()
 
 
 ## A line of text on a dark strip, kept inside the screen.
