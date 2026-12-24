@@ -79,15 +79,15 @@ static func ship_picture(id: String, box: Vector2) -> Control:
 	return c
 
 
-## The "go on" button that needs both of you, with tags of who has pressed it.
+## The "go on" button that needs everybody aboard, with tags of who has pressed it.
 static func go_on(view: Dictionary, text: String) -> HBoxContainer:
 	var r := row()
 	r.alignment = BoxContainer.ALIGNMENT_CENTER
-	var mine: bool = view.ready.get(Game.me, false)
+	var waiting: bool = view.ready.values().has(true)
 	for n: int in view.ready:
 		if view.ready[n]:
 			r.add_child(tag(n, str(Game.names[n]) + " is ready"))
-	var b := Look.button(text if not mine else "Wait, not yet", func() -> void: Game.send({"c": "ready", "on": not mine}))
+	var b := Look.button(text if not waiting else "Both have to agree", func() -> void: Game.send({"c": "ready", "on": not Game.view.ready.get(Game.hand, false)}))
 	b.custom_minimum_size = Vector2(240, 60)
 	r.add_child(b)
 	return r

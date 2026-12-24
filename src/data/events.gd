@@ -1,9 +1,9 @@
 class_name Events
 ## The stories between the fights, as data.
 ##
-## `notes`: two hints; each player sees only one of them, so they have to talk before they vote.
+## `notes`: two hints, one per player. Whoever plays with a phone reads theirs there alone, so they have to talk before they vote.
 ## An option may have `cost` (scrap) or `need` (a module that must be fitted). One of its `ends` is drawn by weight `w`; `do` is what happens:
-## scrap, hull (+ or -), item ("any" or an id), hurt (health the crew lacks in the next fight), fight (an enemy id).
+## scrap, hull (+ or -), item ("any" or an id), plates, broken (so many stations are broken when you fly on), fight (an id in `Sectors`).
 ## Every event needs one option that is always open.
 
 const ALL := {
@@ -13,8 +13,8 @@ const ALL := {
 		"notes": ["Through the window you see frost on the inside. Something in there is breathing.", "The weld is fresh. Whoever closed this pod did it a few days ago, and in a hurry."],
 		"options": [
 			{"say": "Cut it open.", "ends": [
-				{"w": 5, "text": "A mechanic falls into your arms, half frozen and furious. She patches your hull while she swears at both of you, then takes the next freighter home.", "do": {"hull": 5, "scrap": 6}},
-				{"w": 4, "text": "The thing in the pod had eaten the passenger long ago. You get it out of the airlock again, but not before it has bitten.", "do": {"hurt": 45, "scrap": 12}}]},
+				{"w": 5, "text": "A mechanic falls into your arms, half frozen and furious. She patches your hull while she swears at both of you, then takes the next freighter home.", "do": {"hull": 5, "plates": 1, "scrap": 6}},
+				{"w": 4, "text": "The thing in the pod had eaten the passenger long ago. You get it out of the airlock again, but not before it has bitten.", "do": {"hull": -2, "broken": 1, "scrap": 12}}]},
 			{"say": "Scan it first, then decide with a clear head.", "need": "scanner", "ends": [
 				{"w": 1, "text": "One heartbeat, human, slow. You warm the pod up before you open it. The passenger pays the way passengers pay out here: with parts.", "do": {"item": "any", "scrap": 10}}]},
 			{"say": "Strip the outside for scrap and leave it closed.", "ends": [
@@ -41,7 +41,7 @@ const ALL := {
 		"options": [
 			{"say": "Hold still and let it work.", "ends": [
 				{"w": 5, "text": "After an hour the song ends in the middle of a bar. The hull is whole where it was broken, and a little thicker.", "do": {"hull": 7}},
-				{"w": 3, "text": "The dust mends the hull, then goes on to the wiring, then to you. You leave with your ears bleeding.", "do": {"hull": 4, "hurt": 40}}]},
+				{"w": 3, "text": "The dust mends the hull, then goes on to the wiring. You leave with your ears ringing and something sparking behind the wall.", "do": {"hull": 4, "broken": 1}}]},
 			{"say": "Sing back.", "ends": [
 				{"w": 3, "text": "One of you is terrible at it. The dust seems to find that charming and leaves something heavy in the airlock.", "do": {"item": "any"}},
 				{"w": 2, "text": "The cloud falls silent. Then something in it, much larger than dust, turns around.", "do": {"fight": "moth"}}]},

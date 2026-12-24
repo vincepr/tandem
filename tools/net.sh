@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Two real games on this PC, played by bots over the real connection. The guest drops out in the middle and comes back. Takes 50 seconds.
-# Good: both end in phase=battle or later, the host never says "lost", and no script errors.
+# The PC and two phones for real, all on this machine: phone 2 drops out in the middle of a flight and comes back. Takes 25 seconds.
+# Good: the PC ends with two phones seated, nothing lost, flight time running, both crew members have walked, and no script errors.
 cd "$(dirname "$0")/.." || exit 1
-bash tools/godot.sh -- host bot name=Ada mode=fight seconds=48 > /tmp/tandem_host.txt &
-sleep 2; bash tools/godot.sh -- join=127.0.0.1 bot name=Bo seconds=18 > /tmp/tandem_guest1.txt
-sleep 3; bash tools/godot.sh -- join=127.0.0.1 bot name=Bo seconds=18 > /tmp/tandem_guest2.txt
-wait; head -12 /tmp/tandem_host.txt /tmp/tandem_guest1.txt /tmp/tandem_guest2.txt
+mkdir -p reports/net; O=reports/net
+bash tools/godot.sh -- quiet phones sector=yard seconds=22 > $O/pc.txt &
+sleep 3; bash tools/godot.sh -- pad join=127.0.0.1 thumbs quiet seconds=22 > $O/phone1.txt &
+sleep 1; bash tools/godot.sh -- pad join=127.0.0.1 thumbs quiet seconds=5 > $O/phone2.txt
+sleep 2; bash tools/godot.sh -- pad join=127.0.0.1 thumbs quiet seconds=16 > $O/phone2_again.txt &
+wait; head -12 $O/*.txt

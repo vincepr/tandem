@@ -1,7 +1,8 @@
 class_name Run extends RefCounted
-## One journey, from the hangar to the gate: which screen it is, what was voted, what the two of you own. Runs only on the host.
+## One journey, from the hangar to the gate: which screen it is, what was voted, what the two of you own. No nodes.
 ##
-## `phase`: lobby, vote (hangar, map and events are all votes), told (what came of it), shop, battle, end.
+## `phase`: lobby, vote (hangar, map and events are all votes), told (what came of it), shop, flight, end.
+## `crew` says who plays: [1, 2], or one of them alone. Somebody can come and go at any time.
 ## A vote is settled when both agree. If they do not, the clock runs, and then the one who holds the coin decides and hands it over:
 ## to give in is worth something, because it keeps the coin.
 
@@ -10,14 +11,14 @@ const DECIDED := 1.4            ## How long the result stays on screen.
 const START_SCRAP := 20
 
 var rng := RandomNumberGenerator.new()
-var solo := true
+var crew: Array = [1]
 var phase := "lobby"
-var mode := "run"               ## run, or a test of a single thing: fight, event, shop.
-var ship: Dictionary = {}       ## id, hull, hull_max, fit (slot -> item)
+var mode := "run"               ## run, or a test of a single thing: flight, event, shop.
+var ship: Dictionary = {}       ## id, hull, hull_max, fit (slot -> item), plates
 var cargo: Array = []
 var scrap := 0
 var coin := 1                   ## Who decides a split vote.
-var hp: Dictionary = {1: 100.0, 2: 100.0}
+var broken := 0                 ## Stations that are broken when the next flight begins.
 var map: Array = []             ## Columns of stops: {kind, id, name}
 var at := Vector2i(-1, 0)
 var been: Array = []            ## Rows chosen so far, one per column.
@@ -25,8 +26,8 @@ var vote: Dictionary = {}       ## what, title, text, options, picks, left, done
 var told: Dictionary = {}       ## title, text, gains
 var shop: Dictionary = {}       ## offers, marks
 var ready: Dictionary = {}
-var battle: Battle
-var battles := 0
+var flight: Flight
+var flights := 0
 
 var _next_fight := ""
 
@@ -38,8 +39,28 @@ func _init(rng_seed: int = 0) -> void:
 		rng.seed = rng_seed
 
 
-func players() -> Array:
-	return [1] if solo else [1, 2]
+func solo() -> bool:
+	return crew.size() < 2
+
+
+## Who is aboard from now on.
+func set_crew(who: Array) -> void:
+	crew = who
+	if flight:
+		for n: int in who:
+			if not flight.crew.has(n):
+				flight.join(n)
+		for n: int in flight.crew.keys():
+			if n not in who:
+				flight.drop(n)
+	if phase == "vote" and vote.done == -1:
+		for n: int in vote.picks.keys():
+			if n not in who:
+				vote.picks.erase(n)
+		if solo() and not vote.picks.is_empty():
+			_decide(vote.picks.values()[0])
+	if phase in ["told", "shop", "end"]:
+		_go_on_if_ready()
 
 
 func command(n: int, cmd: Dictionary) -> void:
@@ -56,24 +77,20 @@ func command(n: int, cmd: Dictionary) -> void:
 		"ready":
 			if phase in ["told", "shop", "end"]:
 				ready[n] = cmd.get("on", true)
-				if players().all(func(p: int) -> bool: return ready.get(p, false)):
-					_go_on()
+				_go_on_if_ready()
 		"fit":
 			if phase == "shop" or (phase == "vote" and vote.what == "map"):
 				fit(str(cmd.get("slot", "")), str(cmd.get("item", "")))
 		"leave":
-			battle = null
+			flight = null
 			_to_lobby()
-		_:
-			if phase == "battle":
-				battle.command(n, cmd)
 
 
 func tick(dt: float) -> void:
-	if phase == "battle":
-		battle.tick(dt)
-		if battle.over > 2.6:
-			_after_battle()
+	if phase == "flight":
+		flight.tick(dt)
+		if flight.over > 2.6:
+			_after_flight()
 	elif phase == "vote":
 		if vote.done >= 0:
 			vote.left -= dt
@@ -100,7 +117,7 @@ func _pick(n: int, i: int) -> void:
 	if vote.picks.get(n, -1) == i:
 		return
 	vote.picks[n] = i
-	if solo or (vote.picks.size() == 2 and vote.picks[1] == vote.picks[2]):
+	if solo() or (vote.picks.size() == 2 and vote.picks[1] == vote.picks[2]):
 		_decide(i)
 	elif vote.picks.size() == 2:
 		vote.left = maxf(vote.left, 6.0)
@@ -116,8 +133,8 @@ func _settle() -> void:
 	match vote.what:
 		"hangar":
 			_launch(option.id)
-		"foe":
-			_fight(option.id)
+		"sector":
+			_fly(option.id)
 		"story":
 			_open_event(option.id)
 		"map":
@@ -147,19 +164,19 @@ func _open_hangar(which: String) -> void:
 
 func _launch(id: String) -> void:
 	var data: Dictionary = Ships.OURS[id]
-	ship = {"id": id, "hull": data.hull, "hull_max": data.hull, "fit": data.fit.duplicate()}
+	ship = {"id": id, "hull": data.hull, "hull_max": data.hull, "fit": data.fit.duplicate(), "plates": 1}
 	cargo = []
 	scrap = START_SCRAP
-	hp = {1: 100.0, 2: 100.0}
+	broken = 0
 	map = []
 	been = []
 	at = Vector2i(-1, 0)
 	match mode:
-		"fight":
+		"flight":
 			var options := []
-			for foe: String in Ships.THEIRS:
-				options.append({"id": foe, "say": Ships.THEIRS[foe].name, "line": Ships.THEIRS[foe].line})
-			_open_vote("foe", "Who do you want to meet?", "", options)
+			for id_: String in ["yard", "embers", "picket", "gate"]:
+				options.append({"id": id_, "say": Sectors.ALL[id_].name, "line": Sectors.ALL[id_].line})
+			_open_vote("sector", "Where do you want to fly?", "", options)
 		"event":
 			var options := []
 			for event: String in Events.ALL:
@@ -179,17 +196,18 @@ func _draw_map() -> void:
 	var event := func() -> Dictionary:
 		var id: String = stories.pop_back()
 		return {"kind": "event", "id": id, "name": Events.ALL[id].place}
-	var fight := func(id: String) -> Dictionary:
-		return {"kind": "fight", "id": id, "name": Ships.THEIRS[id].name}
+	var fly := func(id: String) -> Dictionary:
+		return {"kind": "fight", "id": id, "name": Sectors.ALL[id].name}
 	var trade := func() -> Dictionary:
 		return {"kind": "shop", "id": "", "name": "Trader"}
 	map = [
+		[fly.call("yard")],
 		[event.call(), event.call()],
-		[fight.call("jackal"), fight.call("moth")],
+		[fly.call("picket"), fly.call("embers")],
 		[trade.call(), event.call()],
-		[fight.call("moth"), event.call(), fight.call("jackal")],
+		[fly.call("embers"), fly.call("picket")],
 		[trade.call()],
-		[fight.call("warden")],
+		[fly.call("gate")],
 	]
 
 
@@ -207,36 +225,34 @@ func _open_map() -> void:
 func _enter(stop: Dictionary) -> void:
 	match stop.kind:
 		"fight":
-			_fight(stop.id)
+			_fly(stop.id)
 		"event":
 			_open_event(stop.id)
 		"shop":
 			_open_shop()
 
 
-func _fight(foe: String) -> void:
-	phase = "battle"
-	battles += 1
-	battle = Battle.new(ship, foe, hp, solo, rng.randi())
+func _fly(sector: String) -> void:
+	phase = "flight"
+	flights += 1
+	flight = Flight.new(ship, sector, crew, rng.randi() % 1000000, broken)
+	broken = 0
 
 
-func _after_battle() -> void:
-	var won := battle.result == "won"
-	var foe: Dictionary = foe_data()
-	hp = {1: 100.0, 2: 100.0}
-	battle = null
-	if mode == "fight" or not won:
+func _after_flight() -> void:
+	var won := flight.result == "won"
+	var name: String = flight.sector.name
+	var found := flight.scrap
+	var saved := flight.pods_home
+	flight = null
+	if mode == "flight" or not won:
 		_finish(won)
 		return
-	var gains := _apply({"scrap": foe.scrap} if rng.randf() < 0.45 else {"scrap": foe.scrap, "item": "any"})
 	if at.x + 1 >= map.size() and mode == "run":
 		_finish(true)
-	else:
-		_tell(foe.name + " is a wreck", "It comes apart slowly, without a sound. You take what can still be used.", gains)
-
-
-func foe_data() -> Dictionary:
-	return Ships.THEIRS[battle.foe_id]
+		return
+	var gains := _apply({"scrap": found + 8} if rng.randf() < 0.4 else {"scrap": found + 8, "item": "any"})
+	_tell(name + " lies behind you", "The people from the pods sleep in the corridor. What you picked up on the way is worth something." if saved else "It comes apart slowly behind you, without a sound. What you picked up is worth something.", gains)
 
 
 func _tell(title: String, text: String, gains: Array) -> void:
@@ -249,19 +265,24 @@ func _finish(won: bool) -> void:
 	phase = "end"
 	ready = {}
 	var title := "Through the gate" if mode == "run" else "You won"
-	var text := "Behind you the gate folds shut. Ahead there is nothing on any map, and two people who know how to run a ship." if mode == "run" else "Both hands, both heads. That is how it is done."
+	var text := "Behind you the gate folds shut. Ahead there is nothing on any map, and two people who know how to run a ship." if mode == "run" else "All hands, both heads. That is how it is done."
 	if not won:
 		title = "Lost"
-		text = "The ship goes quiet, room by room. Next time, one runs and one shouts."
+		text = "The ship goes quiet, room by room. Next time: turn the shield sooner, and shout louder."
 	told = {"title": title, "text": text, "gains": [], "won": won}
+
+
+func _go_on_if_ready() -> void:
+	if crew.all(func(p: int) -> bool: return ready.get(p, false)):
+		_go_on()
 
 
 func _go_on() -> void:
 	ready = {}
 	if _next_fight != "":
-		var foe := _next_fight
+		var sector := _next_fight
 		_next_fight = ""
-		_fight(foe)
+		_fly(sector)
 	elif phase == "end" or mode != "run":
 		_to_lobby()
 	else:
@@ -320,13 +341,15 @@ func _apply(what: Dictionary) -> Array:
 		var id: String = what.item if what.item != "any" else _any_item([])
 		cargo.append(id)
 		lines.append("In the hold: " + Items.get_item(id).name)
-	if what.has("hurt"):
-		for n: int in hp:
-			hp[n] = maxf(20.0, hp[n] - what.hurt)
-		lines.append("You are both hurt")
+	if what.has("plates"):
+		ship.plates += int(what.plates)
+		lines.append("%+d hull plate" % what.plates)
+	if what.has("broken"):
+		broken += int(what.broken)
+		lines.append("Something aboard is broken")
 	if what.has("fight"):
 		_next_fight = what.fight
-		lines.append("A fight: " + Ships.THEIRS[what.fight].name)
+		lines.append(Sectors.ALL[what.fight].name)
 	return lines
 
 
@@ -353,9 +376,9 @@ func _open_shop() -> void:
 	phase = "shop"
 	ready = {}
 	var ids := []
-	for i in 4:
+	for i in 3:
 		ids.append(_any_item(ids))
-	shop = {"offers": [{"id": "repair", "price": 8}], "marks": {}}
+	shop = {"offers": [{"id": "repair", "price": 8}, {"id": "plate", "price": 5}], "marks": {}}
 	for id: String in ids:
 		shop.offers.append({"id": id, "price": int(Items.get_item(id).price)})
 
@@ -371,7 +394,7 @@ func _mark(n: int, i: int) -> void:
 	else:
 		marks.append(n)
 	shop.marks[i] = marks
-	if marks.size() < players().size():
+	if marks.size() < crew.size():
 		return
 	shop.marks[i] = []
 	if scrap < offer.price:
@@ -379,7 +402,9 @@ func _mark(n: int, i: int) -> void:
 	if offer.id == "repair":
 		if ship.hull >= ship.hull_max:
 			return
-		ship.hull = mini(ship.hull_max, ship.hull + 4)
+		ship.hull = mini(ship.hull_max, ship.hull + 6)
+	elif offer.id == "plate":
+		ship.plates += 1
 	else:
 		offer["sold"] = true
 		cargo.append(offer.id)
@@ -389,8 +414,7 @@ func _mark(n: int, i: int) -> void:
 ## Puts an item from the hold into a slot, or takes out what is in there (item ""). False if it does not go.
 func fit(slot: String, item: String) -> bool:
 	var data: Dictionary = Ships.OURS[ship.id]
-	var known := range(data.mounts.size()).map(func(i: int) -> String: return "w%d" % i) + range(data.aux).map(func(i: int) -> String: return "a%d" % i)
-	if not known.has(slot):
+	if not Ships.slots(ship.id).has(slot):
 		return false
 	var next: Dictionary = ship.fit.duplicate()
 	next.erase(slot)
@@ -407,9 +431,9 @@ func fit(slot: String, item: String) -> bool:
 	return true
 
 
-## Everything but the fight itself (that is `battle.view()`, which goes out much more often).
+## What the pages between the flights show. The flight itself is read directly.
 func view() -> Dictionary:
-	var out := {"phase": phase, "mode": mode, "solo": solo, "ship": ship, "cargo": cargo, "scrap": scrap, "coin": coin, "battles": battles}
+	var out := {"phase": phase, "mode": mode, "solo": solo(), "crew": crew, "ship": ship, "cargo": cargo, "scrap": scrap, "coin": coin, "flights": flights}
 	match phase:
 		"vote":
 			out["vote"] = vote.duplicate()
@@ -424,6 +448,6 @@ func view() -> Dictionary:
 		"shop":
 			out["shop"] = shop
 			out["ready"] = ready
-		"battle":
-			out["ship"] = {"id": ship.id, "fit": ship.fit, "hull": 0, "hull_max": ship.hull_max}
+		"flight":
+			out.ship = {"id": ship.id}
 	return out

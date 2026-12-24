@@ -29,8 +29,9 @@ func build(view: Dictionary) -> void:
 func _offer(view: Dictionary, i: int) -> Control:
 	var offer: Dictionary = view.shop.offers[i]
 	var repair: bool = offer.id == "repair"
+	var plain: bool = offer.id in ["repair", "plate"]
 	var b := Look.button("", func() -> void: Game.send({"c": "mark", "i": i}))
-	b.custom_minimum_size.y = 72
+	b.custom_minimum_size.y = 68
 	b.disabled = offer.has("sold") or view.scrap < offer.price or (repair and view.ship.hull >= view.ship.hull_max)
 	var r := row(14)
 	r.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 10)
@@ -40,9 +41,9 @@ func _offer(view: Dictionary, i: int) -> Control:
 	var words := column(0)
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
 	r.add_child(words)
-	words.add_child(Look.label("Mend the hull by 4" if repair else Items.get_item(offer.id).name + ("  (%s weapon, power %d)" % [Items.WEAPONS[offer.id].size, Items.WEAPONS[offer.id].power] if Items.is_weapon(offer.id) else "  (module, power %d)" % Items.get_item(offer.id).power),
+	words.add_child(Look.label({"repair": "Mend the hull by 6", "plate": "A hull plate for the workshop"}[offer.id] if plain else Items.get_item(offer.id).name + ("  (%s weapon, power %d)" % [Items.WEAPONS[offer.id].size, Items.WEAPONS[offer.id].power] if Items.is_weapon(offer.id) else "  (module, power %d)" % Items.get_item(offer.id).power),
 		20, Look.TEXT if not b.disabled else grey, Look.bold))
-	words.add_child(Look.label("As often as you can pay." if repair else Items.get_item(offer.id).line, 16, Look.DIM if not b.disabled else grey))
+	words.add_child(Look.label({"repair": "Now, as often as you can pay.", "plate": "Mends 3 when somebody finds the time in a flight."}[offer.id] if plain else Items.get_item(offer.id).line, 16, Look.DIM if not b.disabled else grey))
 	r.add_child(stretch())
 	for n: int in view.shop.marks.get(i, []):
 		var t := tag(n)

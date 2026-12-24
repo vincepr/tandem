@@ -40,6 +40,8 @@ def wrong(): t = T(.28); return np.sign(np.sin(2*np.pi*130*t)) * .5 * np.exp(-9*
 def fixed(): return notes([392, 587], .09, 10, .35)
 @level(.7)
 def laser(): t = T(.35); return (sweep(t, 2200, 240, 14) + .3*high(noise(t), 3000)*np.exp(-30*t)) * np.exp(-9*t)
+@level(.6)
+def mortar(): t = T(.32); return sweep(t, 300, 70, 14)*np.exp(-12*t) + .6*low(noise(t, 21), 1100)*np.exp(-20*t)
 @level(.85)
 def heavy(): t = T(.9); return sweep(t, 420, 48, 9)*np.exp(-4*t) + .7*low(noise(t), 900)*np.exp(-7*t)
 @level(.55)

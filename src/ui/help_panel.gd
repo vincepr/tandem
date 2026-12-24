@@ -1,19 +1,19 @@
 class_name HelpPanel extends ColorRect
-## How a fight works, on one page. Reached from the title and before a journey starts.
+## How a flight works, on one page. Reached from the hangar.
 
 const PAGE := [
-	["gunnery", "Weapons are worked by hand", "Do the steps at a mount in the weapon room. Then somebody stands at Gunnery and taps a room of the enemy."],
-	["lance", "Some steps need you both", "A key that only your partner's phone shows. A safety to hold at Gunnery while the other primes."],
-	["helm", "Dodge at the helm", "One charge lets everything miss for two seconds. Pump the engine for the next one. Amber rooms are about to be hit."],
-	["foam", "Fire, leaks, broken stations", "Take the extinguisher or a hull patch from its rack and carry it there. Broken stations are repaired by holding the button."],
-	["valve", "Reactor surge", "Two valves at the two ends of the ship, held at the same time."],
-	["medbay", "Down is not dead", "Your partner lifts you up. If you are both down, the ship is lost."],
+	["pod", "Fly", "Find the pods, stay next to each for a moment, then fly through the gate. Arrows at the edge show the way."],
+	["helm", "Helm", "The stick steers the ship. Main button: a dash, during which nothing hits you."],
+	["shield", "Shield", "The stick turns it. It stops everything, but only on one side. Main button: a burst that closes the whole ring."],
+	["pulse", "Guns", "The stick aims, holding the main button fires. Each gun only covers its own side of the ship."],
+	["chip", "Automatic", "Get up with \"auto\" and the station goes on by itself for ten seconds. Then you have to wait before you can do it again."],
+	["repair", "Repairs", "Now and then a hit breaks a station: hold the main button there. In the workshop you turn hull plates into hull."],
 ]
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	color = Color(Look.SPACE, 0.86)
+	color = Color(Look.SPACE, 0.9)
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(centre)
@@ -22,7 +22,7 @@ func _ready() -> void:
 	var c := Page.column(10)
 	c.custom_minimum_size.x = 980
 	panel.add_child(c)
-	c.add_child(Look.label("How a fight works", 30, Look.TEXT, Look.bold))
+	c.add_child(Look.label("There is always one station more than you have hands", 28, Look.TEXT, Look.bold))
 	for line: Array in PAGE:
 		var r := Page.row(16)
 		c.add_child(r)
@@ -32,5 +32,10 @@ func _ready() -> void:
 		r.add_child(words)
 		words.add_child(Look.label(line[1], 20, Look.TEXT, Look.bold))
 		words.add_child(Look.label(line[2], 17, Look.DIM, null, true))
-	c.add_child(Look.label("Drag on the left to run, or tap a place on the ship. The big button does what the place offers. On a PC the keys are written on the buttons.", 17, Look.TWO, null, true))
+	var keys := GridContainer.new()
+	keys.columns = 5
+	keys.add_theme_constant_override("h_separation", 34)
+	c.add_child(keys)
+	for text: String in ["", "Move", "Main", "Get up", "Auto", "Keyboard left", "WASD", "Space", "Q", "E", "Keyboard right", "Arrows / numpad", "Enter / Num 0", ". / Num 7", "%s / Num 9" % Hands._printed(KEY_SLASH), "Controller", "Stick", "A or RT", "B", "X or Y"]:
+		keys.add_child(Look.label(text, 16, Look.TWO if keys.get_child_count() % 5 else Look.TEXT))
 	c.add_child(Look.button("Understood", queue_free))

@@ -6,7 +6,7 @@ func test_every_station_exists_and_can_be_reached() -> void:
 	for id: String in Ships.OURS:
 		var lay := ShipLayout.of(id)
 		var data := lay.data
-		var needed := Ships.STATIONS_NEEDED + range(data.mounts.size()).map(func(i: int) -> String: return "w%d" % i) + range(data.aux).map(func(i: int) -> String: return "a%d" % i)
+		var needed := ["helm", "shield", "patch"] + range(data.mounts.size()).map(func(i: int) -> String: return "w%d" % i)
 		for station: String in needed:
 			assert_bool(lay.stations.has(station)).override_failure_message("%s has no %s" % [id, station]).is_true()
 			var way := lay.path(ShipLayout.centre(lay.stations.helm), ShipLayout.centre(lay.stations[station]))
@@ -41,13 +41,22 @@ func test_all_rooms_have_names_and_ships_start_within_their_power() -> void:
 			assert_bool(Items.fits(data, slot, data.fit[slot])).is_true()
 
 
-func test_enemy_guns_and_systems_sit_in_real_rooms() -> void:
-	for id: String in Ships.THEIRS:
-		var data: Dictionary = Ships.THEIRS[id]
-		for gun: Dictionary in data.guns:
-			assert_str(data.systems[gun.room]).is_equal("weapons")
-		for room: String in data.systems:
-			assert_bool(data.rooms.has(room)).is_true()
+func test_sectors_name_real_things() -> void:
+	for id: String in Sectors.ALL:
+		var sector: Dictionary = Sectors.ALL[id]
+		assert_bool(sector.boss == "" or (Foes.ALL.has(sector.boss) and Ships.THEIRS.has(sector.boss))).is_true()
+		assert_bool(sector.pods > 0 or sector.boss != "").is_true()
+		assert_bool(sector.pods == 0 or not sector.guards.is_empty()).is_true()
+		for group: Array in sector.guards + sector.flow[1]:
+			for kind: String in group:
+				assert_bool(Foes.ALL.has(kind)).override_failure_message("%s: %s" % [id, kind]).is_true()
+
+
+## Together the guns have to reach every direction, or something could sit where nobody can shoot it.
+func test_guns_cover_all_directions() -> void:
+	for id: String in Ships.OURS:
+		for degree in range(0, 360, 5):
+			assert_bool(Ships.OURS[id].mounts.any(func(m: Dictionary) -> bool: return absf(angle_difference(deg_to_rad(m.face), deg_to_rad(degree))) <= deg_to_rad(m.arc) + 0.001)).override_failure_message("%s is blind at %d" % [id, degree]).is_true()
 
 
 func test_events_always_leave_a_way_and_name_real_things() -> void:
@@ -59,9 +68,9 @@ func test_events_always_leave_a_way_and_name_real_things() -> void:
 			assert_bool(not option.has("need") or Items.MODULES.has(option.need)).is_true()
 			for end: Dictionary in option.ends:
 				if end.do.has("fight"):
-					assert_bool(Ships.THEIRS.has(end.do.fight)).is_true()
+					assert_bool(Sectors.ALL.has(end.do.fight)).is_true()
 
 
 func test_every_icon_exists() -> void:
-	for id: String in Items.WEAPONS.keys() + Items.MODULES.keys() + Items.CARRY.keys() + ["helm", "engine", "shields", "gunnery", "reactor", "valve", "fight", "event", "shop", "weapons", "bridge", "engines", "repair"]:
+	for id: String in Items.WEAPONS.keys() + Items.MODULES.keys() + ["helm", "shield", "patch", "repair", "fight", "event", "shop", "scrap", "plate", "pod", "gate", "empty"]:
 		assert_bool(Look.ICONS.has(id)).override_failure_message("no icon for " + id).is_true()

@@ -1,8 +1,8 @@
 extends RefCounted
-## One sheet with the main screens, for judging the look. Run it with the Godot MCP (`run_script`); writes shots/sheet.png.
-## The fight is played by bots until `SECONDS`.
+## Sheets of all screens, for judging the look. Run it with the Godot MCP (`run_script`); writes shots/pages.png and shots/flights.png.
+## The flights are played by bots, faster than real time, up to the moments in `FLIGHTS`.
 
-const SECONDS := [4.0, 26.0]
+const FLIGHTS := [["yard", "wren", 3.0], ["yard", "wren", 30.0], ["embers", "lantern", 24.0], ["picket", "anvil", 20.0], ["gate", "wren", 16.0], ["gate", "wren", 21.0]]
 var _shots := []
 
 
@@ -11,81 +11,65 @@ func _shot(t: SceneTree) -> void:
 		await t.process_frame
 	await RenderingServer.frame_post_draw
 	var image := t.root.get_texture().get_image()
-	image.resize(960, 432, Image.INTERPOLATE_LANCZOS)
+	image.resize(1120, 630, Image.INTERPOLATE_LANCZOS)
 	image.convert(Image.FORMAT_RGB8)
 	_shots.append(image)
 
 
+func _sheet(path: String) -> void:
+	var sheet := Image.create(2240, 630 * ceili(_shots.size() / 2.0), false, Image.FORMAT_RGB8)
+	for i in _shots.size():
+		sheet.blit_rect(_shots[i], Rect2i(0, 0, 1120, 630), Vector2i((i % 2) * 1120, (i / 2) * 630))
+	sheet.save_png(path)
+	_shots.clear()
+
+
 func execute(t: SceneTree) -> Variant:
-	t.root.size = Vector2i(1600, 720)
+	DirAccess.make_dir_recursive_absolute("res://shots")
+	t.root.size = Vector2i(1600, 900)
 	await t.create_timer(0.2).timeout
 	var g := t.root.get_node("Game")
+	var main := t.root.get_node("Main")
 	await _shot(t)
-	g.my_name = "Ada"
-	g.host()
-	g.play_alone()
-	g.run.solo = false
-	g.state = "on"
-	g.run.command(1, {"c": "mode", "id": "run"})
-	g._push_view(true)
+	g.sit("left")
+	g.sit("pad0")
+	await _shot(t)
+	g.hand = 1
+	g.send({"c": "mode", "id": "run"})
 	await _shot(t)
 	g.run._launch("wren")
-	g.run.command(1, {"c": "vote", "i": 0})
-	g._push_view(true)
+	g._refresh(true)
 	await _shot(t)
 	g.run._open_event("pod")
-	g._push_view(true)
+	g.send({"c": "vote", "i": 0})
 	await _shot(t)
 	g.run.scrap = 60
 	g.run.cargo = ["mortar", "drone"]
 	g.run._open_shop()
-	g.run.command(2, {"c": "mark", "i": 1})
-	g._push_view(true)
+	g.send({"c": "mark", "i": 1})
 	await _shot(t)
-	return await _fight(t, g)
-
-
-func _fight(t: SceneTree, g: Node) -> String:
-	g.run._fight("jackal")
-	g._push_view(true)
-	await t.process_frame
-	var b: Battle = g.run.battle
-	var bots := []
-	for n: int in [1, 2]:
-		var bot := BattleBot.new(n, 0.6, n)
-		bot.send = func(cmd: Dictionary) -> void: b.command(n, cmd)
-		bot.walk = func(pos: Vector2) -> void:
-			b.walk(n, pos)
-			if n == 1:
-				g.get_node("/root/Main")._screen._me = pos
-		bots.append(bot)
-	for until: float in SECONDS:
-		while b.time < until:
-			for bot: BattleBot in bots:
-				bot.step(1.0 / 30.0, b.view(), b.lay)
-			b.tick(1.0 / 30.0)
-			if fmod(b.time, 1.0) < 0.03:
+	main._screen.add_child(FitPanel.new())
+	await _shot(t)
+	main._ask_leave()
+	await _shot(t)
+	main._close()
+	_sheet("res://shots/pages.png")
+	g.set_physics_process(false)
+	for one: Array in FLIGHTS:
+		g.run._launch(one[1])
+		g.run._fly(one[0])
+		var f: Flight = g.run.flight
+		f.rng.seed = 5
+		var bots := [FlightBot.new(1, 0.7, 1), FlightBot.new(2, 0.7, 2)]
+		g._refresh(true)
+		while f.time < one[2] and f.result == "":
+			for bot: FlightBot in bots:
+				bot.step(f, 1.0 / 60.0)
+			f.tick(1.0 / 60.0)
+			if fmod(f.time, 0.5) < 0.017:
 				await t.process_frame
-		await t.create_timer(0.25).timeout
+		main._screen._cam = f.pos
 		await _shot(t)
-	_shots.append(_shots[-1])
-	b._ignite("C", 60.0)
-	b.breaches["K"] = 0.2
-	b.systems["shields"].hp = 0
-	b.systems["w0"].hp = 1
-	b._start_surge()
-	b.crew[2].down = true
-	b.foe.rooms["S"].hp = 0
-	b.foe.rooms["E"].burn = 9.0
-	b.crew[2].pos = Vector2(3.5, 2.5)
-	b._shoot({"from": "foe", "gun": 0, "to": "W", "t": 0.3, "dur": 1.4})
-	b._shoot({"from": "us", "slot": "w1", "gun": "lance", "to": "W", "t": 0.2, "dur": 0.8})
-	await t.create_timer(0.12).timeout
-	_shots.pop_back()
-	await _shot(t)
-	var sheet := Image.create(1920, 432 * ceili(_shots.size() / 2.0), false, Image.FORMAT_RGB8)
-	for i in _shots.size():
-		sheet.blit_rect(_shots[i], Rect2i(0, 0, 960, 432), Vector2i((i % 2) * 960, (i / 2) * 432))
-	DirAccess.make_dir_recursive_absolute("res://shots")
-	sheet.save_png("res://shots/sheet.png")
-	return "%d shots" % _shots.size()
+	_sheet("res://shots/flights.png")
+	g.set_physics_process(true)
+	return "ok"

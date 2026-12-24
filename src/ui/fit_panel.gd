@@ -42,9 +42,9 @@ func refresh() -> void:
 	halves.add_child(left)
 	left.add_child(Look.label("Slots", 18, Look.DIM))
 	for i in data.mounts.size():
-		left.add_child(_slot_button("w%d" % i, "%s mount" % str(data.mounts[i]).capitalize(), view))
+		left.add_child(_slot_button("w%d" % i, "%s, %s mount" % [ShipLayout.of(view.ship.id).room_name(ShipLayout.of(view.ship.id).room(ShipLayout.of(view.ship.id).stations["w%d" % i])), data.mounts[i].size], view))
 	for i in data.aux:
-		left.add_child(_slot_button("a%d" % i, data.rooms[ShipLayout.of(view.ship.id).room(ShipLayout.of(view.ship.id).stations["a%d" % i])], view))
+		left.add_child(_slot_button("a%d" % i, "Bay %d" % (i + 1), view))
 	var right := Page.column(8)
 	right.size_flags_horizontal = SIZE_EXPAND_FILL
 	halves.add_child(right)

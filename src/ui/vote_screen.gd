@@ -42,19 +42,29 @@ func show_view(view: Dictionary) -> void:
 static func _purse(view: Dictionary) -> Control:
 	var r := row(22)
 	r.add_child(Look.label("%d scrap" % view.scrap, 20, Look.AMBER, Look.bold))
+	r.add_child(Look.label("%d plate%s" % [view.ship.plates, "" if view.ship.plates == 1 else "s"], 20, Look.SHIELD, Look.bold))
 	r.add_child(Look.label("Hull %d of %d" % [view.ship.hull, view.ship.hull_max], 20, Look.TEXT if view.ship.hull > 8 else Look.RED, Look.bold))
 	r.add_child(Look.label(Ships.OURS[view.ship.id].name, 20, Look.DIM))
 	return r
 
 
-## What only this phone shows.
+## What each of them notices. Whoever holds a phone reads it there, and the other one has to ask.
 func _note(vote: Dictionary, view: Dictionary) -> Control:
+	var c := column(8)
+	for n: int in view.crew:
+		var text: String = "%s notices: %s" % [Game.names[n], vote.notes[n - 1]]
+		if view.solo:
+			text = " ".join(vote.notes)
+		elif str(Game.seats[n]).begins_with("phone"):
+			text = "%s has noticed something. It is on their phone: ask." % Game.names[n]
+		c.add_child(_note_box(n, text))
+	return c
+
+
+func _note_box(n: int, text: String) -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Look.flat(Look.of_player(Game.me).darkened(0.72), Look.of_player(Game.me), 2, 10, 16))
-	var text: String = vote.notes[Game.me - 1]
-	if view.solo:
-		text = " ".join(vote.notes)
-	p.add_child(Look.label(("" if view.solo else "Only you notice: ") + text, 19, Look.of_player(Game.me).lightened(0.35), null, true))
+	p.add_theme_stylebox_override("panel", Look.flat(Look.of_player(n).darkened(0.72), Look.of_player(n), 2, 10, 14))
+	p.add_child(Look.label(text, 18, Look.of_player(n).lightened(0.35), null, true))
 	return p
 
 
@@ -100,7 +110,7 @@ func _add_tags(to: Control, vote: Dictionary, i: int) -> void:
 func _ships(vote: Dictionary) -> Control:
 	var r := row(18)
 	r.size_flags_vertical = SIZE_EXPAND_FILL
-	var wide := (get_viewport_rect().size.x - 80.0 - 36.0) / 3.0
+	var wide: float = (get_viewport_rect().size.x - 80.0 - 18.0 * (vote.options.size() - 1)) / vote.options.size()
 	for i in vote.options.size():
 		var option: Dictionary = vote.options[i]
 		var b := Look.button("", func() -> void: Game.send({"c": "vote", "i": i}))
@@ -111,7 +121,11 @@ func _ships(vote: Dictionary) -> Control:
 		var c := column(8)
 		c.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 14)
 		b.add_child(c)
-		c.add_child(ship_picture(option.id, Vector2(wide - 40, 190)))
+		if Sectors.ALL.has(option.id):
+			var foe: String = Sectors.ALL[option.id].boss
+			c.add_child(ship_picture(foe, Vector2(wide - 40, 170)) if foe else picture("pod", 70, Look.TWO))
+		else:
+			c.add_child(ship_picture(option.id, Vector2(wide - 40, 190)))
 		c.add_child(Look.label(option.say, 28, Look.TEXT, Look.bold))
 		c.add_child(Look.label(option.line, 17, Look.DIM, null, true))
 		c.add_child(Look.label(_facts(option.id), 16, Look.AMBER, null, true))
@@ -122,11 +136,12 @@ func _ships(vote: Dictionary) -> Control:
 
 
 static func _facts(id: String) -> String:
-	var data: Dictionary = Ships.get_ship(id)
-	if Ships.THEIRS.has(id):
-		return "Hull %d, shield %d. %s" % [data.hull, data.shield, ", ".join(data.guns.map(func(g: Dictionary) -> String: return g.name))]
+	if Sectors.ALL.has(id):
+		var sector: Dictionary = Sectors.ALL[id]
+		return "Pods: %d. %s" % [sector.pods, "Waits there: " + Foes.ALL[sector.boss].name if sector.boss else "Nobody big around"]
+	var data: Dictionary = Ships.OURS[id]
 	var fit: Array = data.fit.values().map(func(item: String) -> String: return Items.get_item(item).name)
-	return "Hull %d, shield %d, power %d. Mounts: %s. Bays: %d. Aboard: %s" % [data.hull, data.shield, data.power, ", ".join(data.mounts), data.aux, ", ".join(fit)]
+	return "Hull %d, speed %d%%, shield %d°, power %d. Guns: %d, bays: %d. Aboard: %s" % [data.hull, data.speed * 100, data.shield, data.power, data.mounts.size(), data.aux, ", ".join(fit)]
 
 
 func _map(view: Dictionary) -> Control:
@@ -168,8 +183,8 @@ func _state(view: Dictionary) -> Control:
 			text = "Agreed." if vote.by_coin == 0 else "%s's coin decided. It now belongs to %s." % [Game.names[vote.by_coin], Game.names[3 - vote.by_coin]]
 		elif vote.picks.size() == 2:
 			text = "You disagree. In %d seconds %s's coin decides." % [vote.left, Game.names[view.coin]]
-		elif vote.picks.has(Game.me):
-			text = "Waiting for %s." % Game.names[3 - Game.me]
+		elif vote.picks.size() == 1:
+			text = "Waiting for %s." % Game.names[3 - vote.picks.keys()[0]]
 	var l := Look.label(text, 18, Look.AMBER if vote.picks.size() == 2 else Look.DIM)
 	l.size_flags_vertical = SIZE_SHRINK_CENTER
 	return l
