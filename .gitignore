@@ -1,0 +1,8 @@
+.godot/
+/android/
+/reports/
+/build/
+/shots/
+override.cfg
+.mcp/
+*.idsig
