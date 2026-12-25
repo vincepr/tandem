@@ -6,7 +6,7 @@ class_name Run extends RefCounted
 ## A vote is settled when both agree. If they do not, the clock runs, and then the one who holds the coin decides and hands it over:
 ## to give in is worth something, because it keeps the coin.
 
-const PATIENCE := 20.0          ## Seconds a split vote lasts.
+const PATIENCE := 3.0           ## Seconds a split vote lasts; changing your mind starts them again.
 const DECIDED := 1.4            ## How long the result stays on screen.
 const START_SCRAP := 20
 
@@ -120,7 +120,7 @@ func _pick(n: int, i: int) -> void:
 	if solo() or (vote.picks.size() == 2 and vote.picks[1] == vote.picks[2]):
 		_decide(i)
 	elif vote.picks.size() == 2:
-		vote.left = maxf(vote.left, 6.0)
+		vote.left = PATIENCE
 
 
 func _decide(i: int) -> void:

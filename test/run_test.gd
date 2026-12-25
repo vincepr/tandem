@@ -36,9 +36,9 @@ func test_a_split_vote_goes_to_the_coin_and_the_coin_changes_hands() -> void:
 	assert_int(r.coin).is_equal(1)
 	r.command(1, {"c": "vote", "i": 0})
 	r.command(2, {"c": "vote", "i": 2})
-	_wait(r, 10.0)
+	_wait(r, 2.5)
 	assert_int(r.vote.done).is_equal(-1)
-	_wait(r, 14.0)
+	_wait(r, 2.5)
 	assert_str(r.ship.id).is_equal("wren")
 	assert_int(r.coin).is_equal(2)
 
