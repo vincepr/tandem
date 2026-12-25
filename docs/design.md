@@ -4,13 +4,15 @@ A co-op starship on one screen. The rooms and running of Lovers in a Dangerous S
 
 ## The idea in one sentence
 
-There is always one station more than you have hands, so you run, shout, and trust the automatic for ten seconds.
+There is always one station more than you have hands, so you run, shout, and trust an empty station for ten seconds.
 
 ## Pillars (from the user, 2026-12-25)
 
 1. **Navigate, shoot, turn the shield.** That is nine tenths of a flight. Everything else is a short interruption.
-2. **Repairs are rare.** One broken station now and then, one workshop. No fire, no leaks, no carrying, no loading by hand (that was the first prototype, and it was too much).
-3. **Automatic buys time.** Everybody can leave a station running by itself for a while, then has to wait. That is when you mend, or take the other gun.
+2. **Repairs are rare.** One broken station now and then, one workshop. No fire, no leaks, no carrying ammunition (tried in the first prototype, and
+   turned down again as an idea on 2026-12-25: too complex).
+3. **Reasons to change places** (user, 2026-12-25). The shield wears away and only the battery brings it back; the big things have to be fetched by hand; and a
+   station that is left goes on for a moment, slowly, without a button for it.
 4. **One big screen.** Phones are too small for the picture, so they are controllers. Keyboard and gamepads do the same.
 5. **One job for both.** The nova (user, same day: some of the hands-on work of the first prototype back). Rare, strong, and only possible when both leave their
    stations: one reads, one enters, both hold. Repairs got a moment of skill for the same reason. Not more of this per flight than now.
@@ -20,10 +22,12 @@ There is always one station more than you have hands, so you run, shout, and tru
 
 ## A flight
 
-Find the pods, stay beside each for three seconds, beat the big one if there is one, fly into the gate. Three to four minutes.
+Find the pods, bring each aboard by hand, beat the big one if there is one, fly into the gate. Two to four minutes.
 
+- Outside one is slow, short of air and helpless: a small shot stuns, a big one ends the trip. Dying costs time, not the flight, and has to be funny (reeled in on
+  the line). Both may go at once; then nobody defends the ship.
 - The ship never turns, so each gun has its side of the sky, and the pilot decides which gun has something to do.
-- The shield stops everything, but only on one side. The gunner's blind side is the shield's side.
+- The shield stops everything, rocks too, but only on one side, and every hit makes it smaller. The gunner's blind side is the shield's side.
 - Plates come from pods, big foes and the trader; the workshop turns them into hull. Time is the price.
 
 **The big ones** each ask something else: the Jackal charges in a line (dash), the Moth takes away room to fly (steer), the Warden has armour that

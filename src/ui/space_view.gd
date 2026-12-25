@@ -130,9 +130,9 @@ func _pod(pod: Dictionary) -> void:
 			var base := out.orthogonal() * 15.0
 			draw_colored_polygon(PackedVector2Array([at + out * 6.0 + base * 1.15, at + out * (tip + 3.0), at + out * 6.0 - base * 1.15]), Look.INK)
 			draw_colored_polygon(PackedVector2Array([at + out * 8.0 + base, at + out * tip, at + out * 8.0 - base]), Color("8a6fd6", 0.92) if i % 2 else Color("b49cf0", 0.92))
-	if pod.dock > 0.0:
-		draw_arc(at, 40.0, 0, TAU, 40, Color(Look.INK, 0.7), 9.0, true)
-		draw_arc(at, 40.0, -PI / 2, -PI / 2 + TAU * pod.dock, 40, Look.TWO, 6.0, true)
+	elif pod.by == 0 and pod.pos.distance_to(flight.hatch()) < Eva.LINE:
+		# Near enough for the line.
+		draw_arc(at, 40.0 + 4.0 * sin(_now * 5.0), 0, TAU, 40, Look.TWO, 3.0, true)
 
 
 func _rock(rock: Dictionary) -> void:
@@ -261,6 +261,10 @@ func _draw_over() -> void:
 	for slot: String in flight.guns:
 		_gun(slot)
 	_shield()
+	_hatch()
+	for n: int in flight.crew:
+		if flight.crew[n].out:
+			_outside(n, flight.crew[n])
 	for beam: Dictionary in flight.beams:
 		var x: float = beam.t / 0.22
 		draw_line(beam.from, beam.to, Color(Look.AMBER, 0.6 * x), beam.wide * 2.2 * x, true)
@@ -359,6 +363,43 @@ func _gun(slot: String) -> void:
 		Look.dot(self, at + way * 38.0, 2.0 + 7.0 * gun.charge, Color.WHITE)
 
 
+## The airlock from outside. It blinks while somebody is out there.
+func _hatch() -> void:
+	var at := flight.hatch()
+	var side := flight.hatch_way.orthogonal()
+	var busy := flight.anybody_outside()
+	draw_line(at - side * 17.0, at + side * 17.0, Look.INK, 15.0)
+	draw_line(at - side * 13.0, at + side * 13.0, Look.TWO if busy and fmod(_now, 0.8) < 0.45 else Color("aab6d8"), 8.0)
+	if busy:
+		draw_arc(at, Eva.HATCH, 0, TAU, 40, Color(Look.TWO, 0.25), 2.0, true)
+
+
+## Somebody on the line: slack while there is some left, tight when it ends or pulls.
+func _outside(n: int, c: Dictionary) -> void:
+	var tone := Look.of_player(n)
+	var from := flight.hatch()
+	var gap: Vector2 = c.at - from
+	var slack: float = 0.0 if c.out == "reel" else clampf(1.0 - gap.length() / Eva.LINE, 0.0, 1.0)
+	var bow := gap.orthogonal().normalized() * slack * 70.0 * sin(_now * 0.9 + n)
+	var rope := PackedVector2Array()
+	for i in 17:
+		var x := i / 16.0
+		rope.append(from + gap * x + bow * sin(x * PI) + gap.orthogonal().normalized() * slack * 9.0 * sin(x * 14.0 + _now * 2.0))
+	draw_polyline(rope, Look.INK, 7.0, true)
+	draw_polyline(rope, tone.lightened(0.25), 3.0, true)
+	var air: float = clampf(c.air / Eva.AIR, 0.0, 1.0)
+	if c.out == "free":
+		var stick: Vector2 = flight.hands[n].stick
+		if stick.length() > 0.1 and c.stun <= 0.0 and randf() < 0.5:
+			_sparks.append({"p": c.at - stick.normalized() * 16.0, "v": c.drift - stick * 130.0, "t": 0.0, "life": 0.35, "c": Color(1, 1, 1, 0.8), "r": 4.5})
+		draw_arc(c.at, 27.0, 0, TAU, 32, Color(Look.INK, 0.8), 7.0, true)
+		draw_arc(c.at, 27.0, -PI / 2, -PI / 2 + TAU * air, 32, Color.WHITE if c.air > Eva.LOW else (Look.RED if fmod(_now, 0.4) < 0.25 else Look.INK), 4.0, true)
+	Look.dot(self, c.at, 18.0, Color(0.75, 0.9, 1.0, 0.22))
+	Stage.person(self, c.at, c.face + (sin(_now * 40.0) * 0.4 if c.stun > 0.0 else 0.0), tone, _now * 2.0 if c.out == "reel" else 0.4, 0.8)
+	if c.stun > 0.0 or c.out == "reel":
+		Stage.stars(self, c.at, _now, 22.0)
+
+
 func _shield() -> void:
 	var r := flight.ring
 	var at := flight.pos
@@ -368,12 +409,20 @@ func _shield() -> void:
 				draw_arc(at, r, i * TAU / 12.0, i * TAU / 12.0 + 0.3, 6, Color(Look.RED, 0.6), 3.0, true)
 		return
 	draw_arc(at, r, 0, TAU, 72, Color(Look.SHIELD, 0.13), 2.0, true)
-	var half: float = flight.shield.arc * 0.5
+	var half: float = flight.shield_wide() * 0.5
 	if flight.shield.burst > 0.0:
 		half = PI
 		Look.dot(self, at, r, Color(Look.SHIELD, 0.13))
 	var who := flight.at_station("shield")
 	var a: float = flight.shield.angle
+	if flight.cell.coming > 0.0:
+		# It grows back in the background.
+		var soon: float = flight.shield.arc * 0.5 * (1.0 - flight.cell.coming / flight.cell_wait())
+		draw_arc(at, r, a - soon, a + soon, 48, Color(Look.SHIELD, 0.3 + 0.15 * sin(_now * 12.0)), 5.0, true)
+	if half <= 0.0:
+		if who:
+			Look.dot(self, at + Vector2.from_angle(a) * (r + 14.0), 5.0, Look.of_player(who))
+		return
 	draw_arc(at, r, a - half, a + half, 48, Color(Look.SHIELD, 0.22), 26.0, true)
 	draw_arc(at, r, a - half, a + half, 48, Look.SHIELD, 9.0, true)
 	draw_arc(at, r + 2.0, a - half, a + half, 48, Color.WHITE, 2.5, true)

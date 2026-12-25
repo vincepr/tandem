@@ -7,7 +7,7 @@ Co-op starship game for two people at one PC screen, with keyboard, controllers 
 ## Rules
 
 - Everything that decides anything lives in `src/sim` and knows no nodes. Screens read it and call `Game.send`.
-- A phone is only a controller. Nothing in the rules or on the big screen may depend on one being there, and everything must be playable with a stick and three buttons.
+- A phone is only a controller. Nothing in the rules or on the big screen may depend on one being there, and everything must be playable with a stick and two buttons.
 - Content (ships, weapons, modules, foes, sectors, events) is data in `src/data`. Only a new kind of foe needs code (`FoeMind`).
 - If something works differently alone, it is in the rules (`solo`), not in a screen.
 - Colours carry meaning (`Look`): coral and teal are the two players, amber is about to happen, red is broken or hostile, light blue is the shield. Do not use them for decoration.

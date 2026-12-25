@@ -21,7 +21,7 @@ func _initialize() -> void:
 		for sector: String in ["yard", "embers", "picket", "gate"]:
 			if opt.sector not in ["", sector]:
 				continue
-			var sum := {"won": 0, "time": 0.0, "hull": 0.0, "plates": 0, "scrap": 0, "broken": 0, "novas": 0}
+			var sum := {"won": 0, "time": 0.0, "hull": 0.0, "plates": 0, "scrap": 0, "broken": 0, "novas": 0, "charges": 0, "trips": 0, "lost_out": 0}
 			var stages := {}
 			var by := {}
 			for i in rounds:
@@ -32,14 +32,15 @@ func _initialize() -> void:
 				sum.plates += f.ship.plates
 				sum.scrap += f.scrap
 				sum.broken += int(f.get_meta("broken"))
-				sum.novas += int(f.get_meta("novas"))
+				for what: String in ["novas", "charges", "trips", "lost_out"]:
+					sum[what] += int(f.get_meta(what))
 				for who: String in f.get_meta("by"):
 					by[who] = by.get(who, 0) + f.get_meta("by")[who]
 				if f.result != "won":
 					var where := "%s %d" % [f.stage, f.pods_home]
 					stages[where] = stages.get(where, 0) + 1
-			print("%-8s %-7s won %3d%%  %4.0f s  hull %3d%%  plates %.1f  scrap %4.1f  broken %.1f  novas %.1f  %s" % [ship_id, sector, 100 * sum.won / rounds, sum.time / rounds, 100 * sum.hull / rounds,
-				float(sum.plates) / rounds, float(sum.scrap) / rounds, float(sum.broken) / rounds, float(sum.novas) / rounds, "lost at " + str(stages) if stages else ""])
+			print("%-8s %-7s won %3d%%  %4.0f s  hull %3d%%  plates %.1f  scrap %4.1f  broken %.1f  novas %.1f  charges %.1f  trips %.1f (%.1f lost)  %s" % [ship_id, sector, 100 * sum.won / rounds, sum.time / rounds, 100 * sum.hull / rounds,
+				float(sum.plates) / rounds, float(sum.scrap) / rounds, float(sum.broken) / rounds, float(sum.novas) / rounds, float(sum.charges) / rounds, float(sum.trips) / rounds, float(sum.lost_out) / rounds, "lost at " + str(stages) if stages else ""])
 			print("    hurt by ", by)
 	quit()
 
@@ -49,7 +50,7 @@ static func fly(ship_id: String, sector: String, skill: float, solo: bool, rng_s
 	var f := Flight.new({"id": ship_id, "hull": data.hull, "hull_max": data.hull, "fit": data.fit.duplicate(), "plates": 1}, sector, [1] if solo else [1, 2], rng_seed)
 	var bots := f.crew.keys().map(func(n: int) -> FlightBot: return FlightBot.new(n, skill, rng_seed * 10 + n))
 	var broken := 0
-	var novas := 0
+	var count := {"nova": 0, "cell_done": 0, "out": 0, "reel": 0}
 	var by := {}
 	while f.result == "" and f.time < limit:
 		for bot: FlightBot in bots:
@@ -57,11 +58,15 @@ static func fly(ship_id: String, sector: String, skill: float, solo: bool, rng_s
 		f.tick(STEP)
 		for what: Dictionary in f.fx:
 			broken += int(what.k == "broken")
-			novas += int(what.k == "nova")
+			if count.has(what.k):
+				count[what.k] += 1
 			if what.k == "hit":
 				by[what.by] = by.get(what.by, 0) + int(what.dmg)
 		f.fx.clear()
 	f.set_meta("broken", broken)
-	f.set_meta("novas", novas)
+	f.set_meta("novas", count.nova)
+	f.set_meta("charges", count.cell_done)
+	f.set_meta("trips", count.out)
+	f.set_meta("lost_out", count.reel)
 	f.set_meta("by", by)
 	return f

@@ -21,8 +21,8 @@ const WEAPONS := {
 }
 
 const MODULES := {
-	"capacitor": {"name": "Capacitor", "power": 2, "price": 36, "line": "The shield is wider and turns faster."},
-	"chip": {"name": "Autopilot chip", "power": 2, "price": 40, "line": "Stations left on automatic work longer, and you can do it again sooner."},
+	"capacitor": {"name": "Capacitor", "power": 2, "price": 36, "line": "The shield is wider, turns faster, and is back twice as fast after charging."},
+	"chip": {"name": "Autopilot chip", "power": 2, "price": 40, "line": "Stations that somebody has left go on for longer, and work faster."},
 	"drone": {"name": "Repair drone", "power": 1, "price": 30, "line": "Mends broken stations by itself, slowly."},
 	"press": {"name": "Plate press", "power": 1, "price": 24, "line": "Every plate mends one point of hull more, and faster."},
 	"thrusters": {"name": "Side thrusters", "power": 1, "price": 26, "line": "The dash is ready again twice as fast."},

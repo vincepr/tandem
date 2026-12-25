@@ -31,11 +31,10 @@ func step(f: Flight, dt: float) -> void:
 		_job = _pick(f)
 	var hand := {"stick": Vector2.ZERO, "main": false}
 	var c: Dictionary = f.crew[n]
-	if c.seat != "" and c.seat != _job:
-		# Leave it running if that is possible and worth it.
-		if c.auto_wait <= 0.0 and c.seat in ["helm", "shield"]:
-			f.press(n, "auto")
-		elif c.seat_wait <= 0.0:
+	if c.out:
+		_outside(f, c, hand)
+	elif c.seat != "" and c.seat != _job:
+		if c.seat_wait <= 0.0:
 			f.press(n, "back")
 	elif c.seat != "":
 		_work(f, c.seat, hand)
@@ -60,6 +59,12 @@ func _pick(f: Flight) -> String:
 	if f.ship.plates > 0 and f.ship.hull <= f.ship.hull_max - Flight.PATCH_HULL and (f.stage == "gate" or f.ship.hull < f.ship.hull_max * 0.65):
 		if n == f.crew.keys().max():
 			return "patch"
+	# Charge in time, sooner if it is quiet.
+	var awake := f.foes.filter(func(o: Dictionary) -> bool: return not o.asleep and o.pos.distance_to(f.pos) < 700.0).size()
+	if (n == 2 or f.solo) and f.cell.coming <= 0.0 and (f.shield.power < 0.35 or (mine == "battery" and f.shield.power < 1.0) or (awake == 0 and f.shield.power < 0.7)):
+		return "battery"
+	if (n == 2 or f.solo) and awake < 3 and _pod(f):
+		return "lock"
 	# The nova, when it is worth it: the first bot goes to the lever, the second one to the core.
 	if f.nova.charge >= 1.0 and (not f.boss().is_empty() or f.foes.filter(func(o: Dictionary) -> bool: return not o.asleep).size() > 5):
 		return "lever" if n == 1 and not f.solo else "core"
@@ -82,6 +87,30 @@ func _pick(f: Flight) -> String:
 	if best:
 		return best
 	return mine if mine else "shield"
+
+
+## A pod that can be fetched from here, {} if there is none.
+func _pod(f: Flight) -> Dictionary:
+	for pod: Dictionary in f.pods:
+		if not pod.home and pod.shut <= 0.0 and pod.by == 0 and pod.pos.distance_to(f.hatch()) < Eva.LINE * 0.7:
+			return pod
+	return {}
+
+
+func _outside(f: Flight, c: Dictionary, hand: Dictionary) -> void:
+	var pod := _pod(f)
+	var back: bool = not c.load.is_empty() or pod.is_empty() or c.air < Eva.LOW + 2.0
+	if back and Eva.can_enter(f, c) and c.seat_wait <= 0.0:
+		f.press(n, "back")
+		return
+	var goal: Vector2 = f.hatch() + f.hatch_way * 30.0 if back else pod.pos
+	var way: Vector2 = (goal - c.at).normalized()
+	var near := f.hull_gap(c.at)
+	if near[0] < 30.0 and way.dot(c.at - f.pos) < 0.0:
+		# Around the ship, not through it.
+		var side: Vector2 = (c.at - f.pos).normalized().orthogonal()
+		way = side * (1.0 if side.dot(way) >= 0.0 else -1.0)
+	hand.stick = way
 
 
 func _go(f: Flight, c: Dictionary, hand: Dictionary) -> void:
@@ -112,6 +141,8 @@ func _work(f: Flight, seat: String, hand: Dictionary) -> void:
 				hand.main = true
 			elif f.nova_reader() and f.crew[n].flick and _rng.randf() < 0.05 + 0.1 * skill:
 				hand.stick = Flight.WAYS[f.nova.code[f.nova.done]]
+		"battery":
+			hand.main = f.cell.needle < f.cell.band
 		"shield":
 			var want := f.guard_advice()
 			if not is_nan(want):

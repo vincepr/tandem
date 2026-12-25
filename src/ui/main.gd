@@ -91,7 +91,7 @@ func _thumbs(phone: PadScreen) -> void:
 		drag.position = stick.position + Vector2.from_angle(turn * 0.4) * 80.0
 		phone._input(drag)
 		# Mostly the big button, now and then the one that takes and leaves a station.
-		tap.position = Vector2(size.x - 160, size.y - 160) if turn % 12 < 10 else Vector2(size.x - 360, size.y - 105)
+		tap.position = Vector2(size.x - 160, size.y - 160) if turn % 12 < 10 else Vector2(size.x - 330, size.y - 330)
 		tap.pressed = turn % 2 == 0
 		phone._input(tap.duplicate())
 

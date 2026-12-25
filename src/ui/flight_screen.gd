@@ -67,7 +67,7 @@ func _process(dt: float) -> void:
 	_white = maxf(0.0, _white - dt * 1.4)
 	_react()
 	_zoom = lerpf(_zoom, ZOOM_BOSS if _flight.stage == "boss" else ZOOM, 1.0 - exp(-1.2 * dt))
-	_cam = _cam.lerp(_flight.pos + _flight.vel * 0.3, 1.0 - exp(-5.0 * dt))
+	_cam = _cam.lerp(_flight.pos + _flight.vel * 0.3 + _outside_pull(), 1.0 - exp(-5.0 * dt))
 	var jolt := Vector2(sin(_now * 71.0), cos(_now * 83.0)) * _shake * _shake * 16.0
 	_world.scale = Vector2.ONE * _zoom
 	_world.position = size * 0.5 - _cam * _zoom + jolt
@@ -80,6 +80,15 @@ func _process(dt: float) -> void:
 	if sky:
 		(sky.material as ShaderMaterial).set_shader_parameter("way", _cam)
 	_hud.queue_redraw()
+
+
+## The picture leans towards whoever is outside.
+func _outside_pull() -> Vector2:
+	var sum := Vector2.ZERO
+	for c: Dictionary in _flight.crew.values():
+		if c.out:
+			sum += c.at - _flight.pos
+	return (sum * 0.4).limit_length(190.0)
 
 
 func _flames(dt: float) -> void:
@@ -219,8 +228,37 @@ func _react() -> void:
 				_play("tap", 0.02, -6.0, 0.8)
 			"denied":
 				_play("wrong", 0.05, -10.0, 1.3)
-			"auto":
-				_play("ready", 0.05, -4.0)
+			"shield_out":
+				_play("broken", 0.1, -2.0, 1.4)
+				_over.blast(at, 90.0, Look.SHIELD)
+				_over.burst(at, Look.SHIELD, 30, 420.0, 7.0)
+			"cell_done":
+				_play("ready", 0.05, 0.0, 1.2)
+			"shield_back":
+				_play("shield", 0.05, 0.0, 1.3)
+				_over.blast(at, _flight.ring * 1.15, Look.SHIELD)
+			"out":
+				_play("dodge", 0.05, -4.0, 1.4)
+				_over.burst(at, Color.WHITE, 14, 160.0, 5.0)
+			"in":
+				_play("lift", 0.05, -4.0)
+			"grab":
+				_play("take", 0.05)
+				Game.knock(what.n, 0.3)
+			"air_low":
+				_play("alarm", 0.3, -6.0, 1.5)
+				Game.knock(what.n, 0.6)
+			"stun":
+				_play("hit", 0.05, -4.0, 1.4)
+				_over.burst(at, Look.AMBER, 10, 200.0, 5.0)
+				Game.knock(what.n, 0.7)
+			"reel":
+				_play("down", 0.05)
+				_over.burst(at, Look.RED, 16, 260.0, 6.0)
+				Game.knock(what.n, 1.0)
+			"thud":
+				_play("hit", 0.05, -2.0, 0.7)
+				_shake = minf(1.4, _shake + 0.35)
 			"auto_off":
 				_play("wrong", 0.05, -8.0)
 			"boss", "alarm":
@@ -273,23 +311,38 @@ func _draw_hud() -> void:
 func _ship_state() -> void:
 	var ship: Dictionary = _flight.ship
 	var low: bool = ship.hull <= ship.hull_max * 0.3
-	Look.box(_hud, Rect2(20, 16, 330, 100), Color(Look.PANEL, 0.82), Color.TRANSPARENT, 0, 12)
+	Look.box(_hud, Rect2(20, 16, 330, 126), Color(Look.PANEL, 0.82), Color.TRANSPARENT, 0, 12)
 	Look.write(_hud, "Hull", Vector2(36, 38), 18, Look.DIM, 1)
 	var bar := Rect2(86, 28, 200, 20)
 	_hud.draw_rect(bar.grow(3), Look.INK)
 	var tone := Look.RED if low and fmod(_now, 0.6) < 0.35 else (Look.AMBER if low else Look.TWO.lerp(Color.WHITE, 0.25))
 	_hud.draw_rect(Rect2(bar.position, Vector2(bar.size.x * ship.hull / ship.hull_max, bar.size.y)), tone)
 	Look.write(_hud, str(ship.hull), Vector2(318, 38), 22, Look.TEXT)
-	Look.icon(_hud, "plate", Vector2(46, 70), 9, Look.SHIELD)
-	Look.write(_hud, "%d plate%s" % [ship.plates, "" if ship.plates == 1 else "s"], Vector2(62, 70), 17, Look.TEXT, 1)
-	Look.icon(_hud, "scrap", Vector2(170, 70), 9, Look.AMBER)
-	Look.write(_hud, "%d scrap" % (Game.run.scrap + _flight.scrap), Vector2(186, 70), 17, Look.TEXT, 1)
+	_shield_bar(70.0)
+	Look.icon(_hud, "plate", Vector2(46, 122), 9, Look.SHIELD)
+	Look.write(_hud, "%d plate%s" % [ship.plates, "" if ship.plates == 1 else "s"], Vector2(62, 122), 17, Look.TEXT, 1)
+	Look.icon(_hud, "scrap", Vector2(170, 122), 9, Look.AMBER)
+	Look.write(_hud, "%d scrap" % (Game.run.scrap + _flight.scrap), Vector2(186, 122), 17, Look.TEXT, 1)
 	var full: bool = _flight.nova.charge >= 1.0
 	Look.icon(_hud, "core", Vector2(46, 97), 9, Look.AMBER)
 	var line := Rect2(66, 93, 160, 8)
 	_hud.draw_rect(line.grow(2), Look.INK)
 	_hud.draw_rect(Rect2(line.position, Vector2(line.size.x * _flight.nova.charge, line.size.y)), Look.AMBER if not full or fmod(_now, 0.7) < 0.45 else Color.WHITE)
 	Look.write(_hud, "Nova ready" if full else "Nova", Vector2(240, 97), 15, Look.TEXT if full else Look.DIM, 1)
+
+
+## What is left of the shield; while it comes back, how far it is.
+func _shield_bar(y: float) -> void:
+	var power: float = _flight.shield.power
+	var coming: float = _flight.cell.coming
+	var empty: bool = power <= 0.0 and coming <= 0.0
+	Look.icon(_hud, "shield", Vector2(46, y), 9, Look.RED if empty and fmod(_now, 0.6) < 0.35 else Look.SHIELD)
+	var bar := Rect2(66, y - 6, 160, 12)
+	_hud.draw_rect(bar.grow(2), Look.INK)
+	if coming > 0.0:
+		_hud.draw_rect(Rect2(bar.position, Vector2(bar.size.x * (1.0 - coming / _flight.cell_wait()), 12)), Color(Look.SHIELD, 0.4))
+	_hud.draw_rect(Rect2(bar.position, Vector2(bar.size.x * power, 12)), Look.SHIELD)
+	Look.write(_hud, "Back in %d" % ceili(coming) if coming > 0.0 else ("Shield empty" if empty else "Shield"), Vector2(240, y), 15, Look.RED if empty else Look.DIM, 1)
 
 
 func _goal() -> void:
@@ -320,7 +373,7 @@ func _arrows() -> void:
 	var boss := _flight.boss()
 	if not boss.is_empty():
 		goals.append([boss.pos, "fight", Look.RED])
-	var room := Rect2(Vector2(64, 120), size - Vector2(128, 270))
+	var room := Rect2(Vector2(64, 190), size - Vector2(128, 330))
 	for goal: Array in goals:
 		var there := _to_screen(goal[0])
 		if Rect2(Vector2.ZERO, size).grow(-10).has_point(there):
@@ -348,34 +401,29 @@ func _headline() -> void:
 	Look.write(_hud, h.line, at + Vector2(0, 40), 20, Color(Look.AMBER, a), 0, Look.body)
 
 
-## The corner of a player: where they are, and what their three buttons do.
+## The corner of a player: where they are, and what their two buttons do.
 func _player(n: int) -> void:
 	var p := _flight.prompts(n)
 	var tone := Look.of_player(n)
 	var wide := 330.0
-	var box := Rect2(20 if n == 1 else size.x - wide - 20, size.y - 116, wide, 100)
+	var box := Rect2(20 if n == 1 else size.x - wide - 20, size.y - 100, wide, 84)
 	Look.box(_hud, box, Color(Look.PANEL, 0.86), Color(tone, 0.8), 2, 12)
 	var x := box.position.x + 14
 	var y := box.position.y + 24
 	x += 10 + Look.write(_hud, Game.names[n], Vector2(x, y), 18, tone, 1)
 	Look.write(_hud, p.title, Vector2(x, y), 18, Look.RED if p.bad else Look.TEXT, 1)
 	x = box.position.x + 14
-	y += 36
+	y += 30
 	if p.main:
 		x += _key(n, "main", p.main, Vector2(x, y), p.p, tone) + 14
 	if p.back:
 		_key(n, "back", p.back, Vector2(x, y), p.back_p, tone)
-	# Automatic has its own line: its waiting time matters even while walking.
-	y += 25
-	x = box.position.x + 14
-	var ready: bool = p.auto_p >= 1.0
-	if p.auto and ready:
-		_key(n, "auto", "Leave it on automatic", Vector2(x, y), 1.0, tone)
-	else:
-		var bar := Rect2(x, y - 4, 120, 7)
+	if _flight.crew[n].out == "free":
+		# Air is all that counts out there.
+		var bar := Rect2(x, box.end.y - 13, wide - 28, 6)
+		var low: bool = _flight.crew[n].air < Eva.LOW
 		_hud.draw_rect(bar.grow(2), Look.INK)
-		_hud.draw_rect(Rect2(bar.position, Vector2(bar.size.x * p.auto_p, bar.size.y)), tone if ready else Color(Look.DIM, 0.8))
-		Look.write(_hud, "Automatic ready" if ready else "Automatic in %d" % ceili(_flight.crew[n].auto_wait), Vector2(x + 134, y), 15, Look.TEXT if ready else Look.DIM, 1, Look.body)
+		_hud.draw_rect(Rect2(bar.position, Vector2(bar.size.x * p.air, bar.size.y)), Color.WHITE if not low or fmod(_now, 0.4) < 0.2 else Look.RED)
 
 
 ## A key with what it does; returns how wide it was. `p` below 1 shows as a line filling up.
@@ -428,12 +476,12 @@ func _crew_prompts() -> void:
 		var p := _flight.prompts(n)
 		_code(n, c, p)
 		var what := "main" if p.main else "back"
-		if (c.seat != "" and (c.seat != "core" or what == "back")) or p[what] == "" or _flight.result != "":
+		if (c.seat != "" and (c.seat not in ["core", "battery"] or what == "back")) or p[what] == "" or _flight.result != "":
 			continue
 		var key := Hands.key_for(Game.seats[n], what)
 		var text: String = p[what]
 		var wait: bool = what == "back" and p.back_p < 1.0
-		var at := _to_screen(_flight.tile_to_world(c.pos)) + Vector2(0, -34 if c.sweet < 0.0 else -66)
+		var at := _to_screen(_flight.where(n)) + Vector2(0, -34 if c.sweet < 0.0 and c.seat != "battery" else -66)
 		var w := Look.bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		var k := Look.bold.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 12 if key else 0.0
 		var box := Rect2(at.x - (w + k) * 0.5 - 10, at.y - 13, w + k + 20, 26)

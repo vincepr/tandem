@@ -123,6 +123,14 @@ func station_at(pos: Vector2) -> String:
 	return best
 
 
+## The direction in which a tile has nothing but space in front of it: where an airlock opens.
+func way_out(tile: Vector2i) -> Vector2:
+	for side: Vector2i in SIDES:
+		if range(1, 12).all(func(i: int) -> bool: return room(tile + side * i) == ""):
+			return Vector2(side)
+	return Vector2.ZERO
+
+
 func path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var a := Vector2i(from.floor())
 	var b := Vector2i(to.floor())

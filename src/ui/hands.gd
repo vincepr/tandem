@@ -1,8 +1,8 @@
 extends Node
 ## Everything somebody can hold: two halves of the keyboard, gamepads, and phones (which `Game` feeds in over the network).
 ##
-## Each is a device with a name: "left" (WASD), "right" (arrows or numpad), "pad0".., "phone<peer>". A device has a stick and four buttons:
-## main (work, choose), back (take or leave a station, go back), auto, menu. In menus the stick also counts as up, down, left, right. Who holds which device is decided in `Game`.
+## Each is a device with a name: "left" (WASD), "right" (arrows or numpad), "pad0".., "phone<peer>". A device has a stick and three buttons:
+## main (work, choose), back (take or leave a station, go back), menu. In menus the stick also counts as up, down, left, right. Who holds which device is decided in `Game`.
 
 signal pressed(device: String, what: String)
 signal released(device: String, what: String)
@@ -10,13 +10,12 @@ signal gone(device: String)
 
 const KEYS := {
 	KEY_W: ["left", "up"], KEY_S: ["left", "down"], KEY_A: ["left", "left"], KEY_D: ["left", "right"],
-	KEY_SPACE: ["left", "main"], KEY_Q: ["left", "back"], KEY_E: ["left", "auto"],
+	KEY_SPACE: ["left", "main"], KEY_Q: ["left", "back"],
 	KEY_UP: ["right", "up"], KEY_DOWN: ["right", "down"], KEY_LEFT: ["right", "left"], KEY_RIGHT: ["right", "right"],
 	KEY_KP_8: ["right", "up"], KEY_KP_5: ["right", "down"], KEY_KP_2: ["right", "down"], KEY_KP_4: ["right", "left"], KEY_KP_6: ["right", "right"],
 	KEY_ENTER: ["right", "main"], KEY_KP_ENTER: ["right", "main"], KEY_KP_0: ["right", "main"],
-	KEY_PERIOD: ["right", "back"], KEY_KP_PERIOD: ["right", "back"], KEY_KP_7: ["right", "back"],
-	KEY_SLASH: ["right", "auto"], KEY_KP_ADD: ["right", "auto"], KEY_KP_9: ["right", "auto"]}
-const PAD := {JOY_BUTTON_A: "main", JOY_BUTTON_B: "back", JOY_BUTTON_X: "auto", JOY_BUTTON_Y: "auto", JOY_BUTTON_RIGHT_SHOULDER: "main", JOY_BUTTON_START: "menu",
+	KEY_PERIOD: ["right", "back"], KEY_KP_PERIOD: ["right", "back"], KEY_KP_7: ["right", "back"]}
+const PAD := {JOY_BUTTON_A: "main", JOY_BUTTON_B: "back", JOY_BUTTON_RIGHT_SHOULDER: "main", JOY_BUTTON_START: "menu",
 	JOY_BUTTON_DPAD_UP: "up", JOY_BUTTON_DPAD_DOWN: "down", JOY_BUTTON_DPAD_LEFT: "left", JOY_BUTTON_DPAD_RIGHT: "right"}
 const WAYS := {"up": Vector2.UP, "down": Vector2.DOWN, "left": Vector2.LEFT, "right": Vector2.RIGHT}
 const DEAD := 0.25
@@ -123,19 +122,14 @@ func stick(device: String) -> Vector2:
 ## What is printed on the button.
 func key_for(device: String, what: String) -> String:
 	if device.begins_with("pad"):
-		return {"main": "A", "back": "B", "auto": "X", "menu": "Start"}.get(what, "")
+		return {"main": "A", "back": "B", "menu": "Start"}.get(what, "")
 	if device == "left":
-		return {"main": "Space", "back": "Q", "auto": "E", "menu": "Esc"}.get(what, "")
+		return {"main": "Space", "back": "Q", "menu": "Esc"}.get(what, "")
 	if device == "right":
 		if _used_numpad:
-			return {"main": "Num 0", "back": "Num 7", "auto": "Num 9", "menu": "Esc"}.get(what, "")
-		return {"main": "Enter", "back": ".", "auto": _printed(KEY_SLASH), "menu": "Esc"}.get(what, "")
+			return {"main": "Num 0", "back": "Num 7", "menu": "Esc"}.get(what, "")
+		return {"main": "Enter", "back": ".", "menu": "Esc"}.get(what, "")
 	return ""
-
-
-func _printed(key: Key) -> String:
-	var there := DisplayServer.keyboard_get_label_from_physical(key) if DisplayServer.get_name() != "headless" else key
-	return {KEY_MINUS: "-", KEY_SLASH: "/"}.get(there, OS.get_keycode_string(there))
 
 
 static func title_of(device: String) -> String:

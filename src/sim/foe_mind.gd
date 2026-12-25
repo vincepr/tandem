@@ -132,7 +132,7 @@ static func _jackal(f: Flight, foe: Dictionary, dt: float) -> void:
 				foe.left -= 1
 				foe.t = 0.75
 				if foe.left <= 0:
-					_rest(foe, 1.6 * angry)
+					_rest(foe, 2.3 * angry)
 		"howl":
 			for i in 2:
 				f.spawn("mite", foe.pos + Vector2.from_angle(foe.face + PI + (i - 1) * 0.6) * foe.r)
@@ -260,6 +260,7 @@ static func _beam(f: Flight, foe: Dictionary) -> void:
 			if foe.bite <= 0.0:
 				foe.bite = 0.25
 				f.note("block", at)
+				f.wear(0.6)
 		else:
 			var hull := _meets(from, way, f.pos, f.ring * 0.62)
 			if hull < reach:
@@ -268,6 +269,10 @@ static func _beam(f: Flight, foe: Dictionary) -> void:
 					foe.bite = 0.5
 					f.hurt(1, from + way * hull, "beam")
 	foe["reach"] = reach + foe.r
+	for n: int in f.crew:
+		var c: Dictionary = f.crew[n]
+		if c.out == "free" and Geometry2D.get_closest_point_to_segment(c.at, from, from + way * reach).distance_to(c.at) < Eva.R + 12.0:
+			Eva.finish(f, n, c)
 
 
 ## Distance along a ray to a circle, INF if it misses.

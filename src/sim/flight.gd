@@ -4,9 +4,13 @@ class_name Flight extends RefCounted
 ## Two spaces: the crew walks in tiles of the floor plan, everything else is in world pixels. `tile_to_world` leads from one to the other.
 ## The ship never turns, only its parts do: guns, shield, thrust.
 ##
-## Input comes in through `hands` (stick and held button, every frame) and `press()` (main, back, auto).
+## Input comes in through `hands` (stick and held button, every frame) and `press()` (main, back).
 ## `back` takes a station and leaves it again, but not twice within `SEAT_WAIT`. `main` does the work: fire, dash, burst, repair, mend.
-## `auto` leaves too, but the station goes on by itself for a while (`AUTO_TIME`); after that the same person has to wait (`AUTO_WAIT`).
+## A helm, shield or gun that is left goes on by itself, much slower, for as long as somebody sat there (at most `AUTO_MAX`).
+##
+## Everything the shield stops makes it smaller (`_wear`), down to nothing. Only the battery brings it back: hold and let go of main to keep a needle
+## in a moving band (`CELL`), then it takes a few more seconds, during which one is free to go.
+## At the airlock `back` leads outside, see `Eva`.
 ## The advice functions (`helm_advice`, `gun_advice`, `guard_advice`) are the autopilot, and the bots use them as well.
 ##
 ## Broken stations are mended by holding main; letting go while the needle is in the bright part (`SWEET`) saves a lot of time.
@@ -24,22 +28,25 @@ const SWEET_GAIN := 1.0          ## Seconds of work saved by a hit.
 ## The nova is full after so many seconds, or so much damage dealt, or a mix of both. `hold` together, then `hit` everything within `reach`.
 const NOVA := {"seconds": 140.0, "damage": 350.0, "hold": 1.1, "hit": 34.0, "reach": 950.0, "stun": 2.5}
 const WAYS := [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
-const STURDY := ["patch", "core", "lever"]    ## Stations that never break.
+const STURDY := ["patch", "core", "lever", "battery", "lock"]    ## Stations that never break.
 const REPAIR := 3.0              ## Seconds one person needs to mend a station.
 const PATCH := 1.7               ## Seconds for one plate at the workshop.
-const PATCH_HULL := 3
+const PATCH_HULL := 4
 const SEAT_WAIT := 1.0           ## Seconds after sitting down or getting up before the next change.
-const AUTO_TIME := 10.0
-const AUTO_WAIT := 24.0
+const AUTO_MAX := 10.0
+const AUTO_PACE := 0.34          ## How fast a station works that has been left.
+const SHIELD_HOLDS := 20.0       ## Damage that a full shield takes.
+## `seconds` with the needle in the band, which is `wide` (the gauge goes from 0 to 1); `wait` until the shield is back.
+const CELL := {"seconds": 3.0, "wide": 0.3, "wait": 5.0}
 const ACCEL := 560.0
 const DRAG := 1.9
 const DASH := {"time": 0.32, "speed": 760.0, "wait": 5.0}
-const BURST := {"time": 1.5, "wait": 13.0}
+const BURST := {"time": 1.5, "wait": 13.0, "cost": 2.0}
 const SHIELD_TURN := 5.5         ## Radians per second.
 const GUN_TURN := 4.2
-const BREAK_AFTER := 5.0         ## So much damage, and a station breaks.
+const BREAK_AFTER := 9.0         ## So much damage, and a station breaks.
+const ROCK := {"speed": 120.0, "most": 3.0}    ## Slower than this a rock only bumps.
 const LOST_AT := 1300.0          ## Foes this far behind give up and sleep.
-const DOCK := 3.0                ## Seconds next to a pod until it is aboard.
 const GRACE := 0.45             ## After a hit nothing else counts for a moment.
 const SKIN := 0.32               ## The hull reaches this far beyond the floor, in tiles.
 
@@ -58,19 +65,21 @@ var pos := Vector2.ZERO
 var vel := Vector2.ZERO
 var thrust := Vector2.ZERO
 var ring := 0.0                  ## Radius of the shield.
-var crew: Dictionary = {}        ## n -> {pos, seat, seat_wait, denied (counts down after a press that came too early), work, auto_wait, face, walked, needle, sweet (start of the bright part, -1 = not repairing), flick}
+var crew: Dictionary = {}        ## n -> {pos, seat, seat_wait, denied (counts down after a press that came too early), sat (seconds at the station), work, face, walked, needle, sweet (start of the bright part, -1 = not repairing), flick, and those of `Eva`}
 var hands: Dictionary = {}       ## n -> {stick, main}
 var stations: Dictionary = {}    ## name -> {broken (work left, 0 = fine), auto (seconds left), by}
 var guns: Dictionary = {}        ## name -> {id, at, angle, face, arc, wait, charge}
-var shield := {"angle": 0.0, "arc": 1.0, "burst": 0.0, "wait": 0.0}
+var shield := {"angle": 0.0, "arc": 1.0, "power": 1.0, "burst": 0.0, "wait": 0.0}
 var dash := {"left": 0.0, "wait": 0.0, "way": Vector2.RIGHT}
 
+var cell := {"needle": 0.0, "band": 0.5, "fill": 0.0, "coming": 0.0, "t": 0.0}    ## The battery. `fill`: 0..1 of the work; `coming`: seconds until the shield is back.
+var hatch_way := Vector2.RIGHT   ## Out of the airlock.
 var nova := {"charge": 0.0, "code": [], "done": 0, "hold": 0.0}    ## `code`: indices into `WAYS`; `done`: how many are entered.
 
 var foes: Array = []
 var shots: Array = []            ## {pos, vel, r, dmg, ours, left, gap, ...}
 var rocks: Array = []            ## {pos, vel, r, hp, turn}
-var pods: Array = []             ## {pos, shut (crystal left), dock (0..1), home}
+var pods: Array = []             ## {pos, shut (crystal left), by (who carries it), home}
 var loot: Array = []             ## {pos, vel, kind, n}
 var clouds: Array = []           ## {pos, r, left}
 var beams: Array = []            ## Only to look at: {from, to, t, wide}
@@ -81,6 +90,8 @@ var fx: Array = []
 var headline := {"say": "", "line": "", "t": 0.0}
 
 var _tiles: PackedVector2Array = []  ## Middle of every floor tile, in pixels from the middle of the ship.
+var _hatch := Vector2.ZERO       ## Seen from the middle of the ship.
+var _told := false               ## Has the way to get a pod been explained?
 var _strain := 0.0
 var _grace := 0.0
 var _calm := 0.0                 ## Seconds until something may break again.
@@ -110,6 +121,8 @@ func _init(own_ship: Dictionary, sector_id: String, players: Array, rng_seed: in
 		while lay.room_at(at) != "":
 			at += Vector2.from_angle(face) * 0.1
 		guns[slot] = {"id": ship.fit.get(slot, ""), "at": at + Vector2.from_angle(face) * 0.3, "angle": face, "face": face, "arc": deg_to_rad(mount.arc), "wait": 0.0, "charge": 0.0}
+	hatch_way = lay.way_out(lay.stations.lock)
+	_hatch = (ShipLayout.centre(lay.stations.lock) - Vector2(lay.size) * 0.5 + hatch_way * (0.6 + SKIN)) * TILE
 	shield.arc = deg_to_rad(data.shield) * (1.3 if has("capacitor") else 1.0)
 	for n: int in players:
 		join(n)
@@ -127,12 +140,14 @@ func has(module: String) -> bool:
 
 func join(n: int) -> void:
 	var start: String = {1: "helm", 2: "shield"}[n]
-	crew[n] = {"pos": ShipLayout.centre(lay.stations[start]), "seat": "", "seat_wait": 0.0, "denied": 0.0, "work": 0.0, "auto_wait": 0.0, "face": 0.0, "walked": 0.0, "needle": 0.0, "sweet": -1.0, "flick": false}
+	crew[n] = {"pos": ShipLayout.centre(lay.stations[start]), "seat": "", "seat_wait": 0.0, "denied": 0.0, "sat": 0.0, "work": 0.0, "face": 0.0, "walked": 0.0, "needle": 0.0, "sweet": -1.0, "flick": false}.merged(Eva.blank())
 	hands[n] = {"stick": Vector2.ZERO, "main": false}
 	solo = crew.size() < 2
 
 
 func drop(n: int) -> void:
+	if crew.has(n):
+		Eva.let_go(crew[n])
 	crew.erase(n)
 	hands.erase(n)
 	solo = crew.size() < 2
@@ -156,6 +171,20 @@ func world_to_tile(at: Vector2) -> Vector2:
 	return (at - pos) / TILE + Vector2(lay.size) * 0.5
 
 
+## Where the airlock opens, in the world.
+func hatch() -> Vector2:
+	return pos + _hatch
+
+
+## Where somebody is, in the world.
+func where(n: int) -> Vector2:
+	return crew[n].at if crew[n].out else tile_to_world(crew[n].pos)
+
+
+func anybody_outside() -> bool:
+	return crew.values().any(func(c: Dictionary) -> bool: return c.out != "")
+
+
 func toughness() -> float:
 	return 0.7 if solo else 1.0
 
@@ -166,7 +195,7 @@ func _lay_out() -> void:
 	var size: float = sector.size
 	for i in int(sector.pods):
 		var way := Vector2.from_angle(TAU * i / sector.pods + rng.randf_range(-0.35, 0.35) + rng.seed % 7)
-		var pod := {"pos": way * size * rng.randf_range(0.6, 0.84), "shut": 12.0 if i < int(sector.shut) else 0.0, "dock": 0.0, "home": false}
+		var pod := {"pos": way * size * rng.randf_range(0.6, 0.84), "shut": 12.0 if i < int(sector.shut) else 0.0, "by": 0, "home": false}
 		pods.append(pod)
 		for kind: String in sector.guards[i % sector.guards.size()]:
 			var foe := spawn(kind, pod.pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(110, 190))
@@ -226,6 +255,7 @@ func tick(dt: float) -> void:
 		_crew(n, crew[n], hands[n], dt)
 	_stations(dt)
 	_nova(dt)
+	_battery(dt)
 	_move(dt)
 	_shield(dt)
 	for slot: String in guns:
@@ -250,6 +280,8 @@ func press(n: int, what: String) -> void:
 	if result != "" or not crew.has(n):
 		return
 	var c: Dictionary = crew[n]
+	if c.down > 0.0 or c.out == "reel":
+		return
 	match what:
 		"main":
 			if c.seat == "helm":
@@ -260,28 +292,35 @@ func press(n: int, what: String) -> void:
 			if c.seat_wait > 0.0:
 				c.denied = 0.25
 				note("denied", tile_to_world(c.pos))
+			elif c.out:
+				if Eva.can_enter(self, c):
+					Eva.enter(self, c)
 			elif c.seat == "":
 				_sit(n, c)
 			else:
 				note("up", tile_to_world(c.pos))
-				_get_up(c)
-		"auto":
-			if c.seat not in ["", "core"] and c.auto_wait <= 0.0:
-				var s: Dictionary = stations[c.seat]
-				s.auto = AUTO_TIME * (1.5 if has("chip") else 1.0) * (1.4 if solo else 1.0)
-				s.by = n
-				c.auto_wait = auto_wait_max()
-				note("auto", tile_to_world(c.pos))
-				_get_up(c)
+				_get_up(n, c)
 
 
-func _get_up(c: Dictionary) -> void:
+func _get_up(n: int, c: Dictionary) -> void:
+	if works_alone(c.seat):
+		stations[c.seat].auto = minf(auto_max(), c.sat * (1.5 if solo else 1.0))
+		stations[c.seat].by = n
 	c.seat = ""
 	c.seat_wait = SEAT_WAIT
 
 
-func auto_wait_max() -> float:
-	return AUTO_WAIT * (0.7 if has("chip") else 1.0) * (0.6 if solo else 1.0)
+## Stations that go on for a while after somebody has left them.
+func works_alone(station: String) -> bool:
+	return station in ["helm", "shield"] or guns.has(station)
+
+
+func auto_max() -> float:
+	return AUTO_MAX * (1.5 if has("chip") else 1.0) * (1.4 if solo else 1.0)
+
+
+func auto_pace() -> float:
+	return AUTO_PACE * (1.5 if has("chip") else 1.0) * (1.4 if solo else 1.0)
 
 
 func _sit(n: int, c: Dictionary) -> void:
@@ -291,10 +330,16 @@ func _sit(n: int, c: Dictionary) -> void:
 		nova.done = 0
 		nova.hold = 0.0
 		c.flick = false
+	elif station == "lock":
+		Eva.leave(self, c)
+		return
+	elif station == "battery" and (shield.power >= 1.0 or cell.coming > 0.0):
+		return
 	elif station in ["", "patch", "core", "lever"] or stations[station].broken > 0.0 or at_station(station) != 0 or (guns.has(station) and guns[station].id == ""):
 		return
 	c.seat = station
 	c.seat_wait = SEAT_WAIT
+	c.sat = 0.0
 	c.sweet = -1.0
 	c.pos = ShipLayout.centre(lay.stations[station])
 	stations[station].auto = 0.0
@@ -302,11 +347,17 @@ func _sit(n: int, c: Dictionary) -> void:
 
 
 func _crew(n: int, c: Dictionary, hand: Dictionary, dt: float) -> void:
-	c.auto_wait = maxf(0.0, c.auto_wait - dt)
 	c.seat_wait = maxf(0.0, c.seat_wait - dt)
 	c.denied = maxf(0.0, c.denied - dt)
 	var stick: Vector2 = hand.stick
+	if c.down > 0.0:
+		c.down -= dt
+		return
+	if c.out:
+		Eva.tick(self, n, c, stick, dt)
+		return
 	if c.seat != "":
+		c.sat += dt
 		if stick.length() > 0.3:
 			c.face = stick.angle()
 		if c.seat == "core":
@@ -361,7 +412,7 @@ func nova_reader() -> int:
 	if solo:
 		return enters
 	for n: int in crew:
-		if n != enters and crew[n].seat == "" and lay.station_at(crew[n].pos) == "lever":
+		if n != enters and crew[n].seat == "" and crew[n].out == "" and crew[n].down <= 0.0 and lay.station_at(crew[n].pos) == "lever":
 			return n
 	return 0
 
@@ -426,6 +477,38 @@ func _fire_nova(enters: int) -> void:
 			_open_pod(pod, 99.0)
 
 
+# --- The battery -----------------------------------------------------------------------------------------------------------------------
+
+func _battery(dt: float) -> void:
+	if cell.coming > 0.0:
+		cell.coming -= dt
+		if cell.coming <= 0.0:
+			cell.coming = 0.0
+			shield.power = 1.0
+			note("shield_back", pos)
+	var n := at_station("battery")
+	if n == 0:
+		cell.needle = maxf(0.0, cell.needle - dt * 0.7)
+		return
+	cell.t += dt
+	cell.band = 0.5 + 0.24 * sin(cell.t * 1.3) + 0.08 * sin(cell.t * 2.9)
+	cell.needle = clampf(cell.needle + (0.8 if hands[n].main else -0.7) * dt, 0.0, 1.0)
+	cell.fill = clampf(cell.fill + (dt if in_band() else -0.3 * dt) / CELL.seconds, 0.0, 1.0)
+	if cell.fill >= 1.0:
+		cell.fill = 0.0
+		cell.coming = cell_wait()
+		crew[n].seat = ""
+		note("cell_done", tile_to_world(crew[n].pos))
+
+
+func in_band() -> bool:
+	return absf(cell.needle - cell.band) <= CELL.wide * 0.5
+
+
+func cell_wait() -> float:
+	return CELL.wait * (0.5 if has("capacitor") else 1.0)
+
+
 func _mended(station: String) -> void:
 	stations[station].broken = 0.0
 	note("fixed", tile_to_world(ShipLayout.centre(lay.stations[station])))
@@ -455,7 +538,8 @@ func _move(dt: float) -> void:
 	if n:
 		thrust = Vector2(hands[n].stick).limit_length(1.0)
 	elif stations.helm.auto > 0.0:
-		thrust = helm_advice() * 0.8
+		# It waits for whoever is outside.
+		thrust = helm_advice() * auto_pace() if not anybody_outside() else Vector2.ZERO
 	vel += thrust * ACCEL * float(data.speed) * dt
 	if pos.length() > sector.size:
 		vel -= pos.normalized() * (pos.length() - sector.size) * 5.0 * dt
@@ -485,12 +569,13 @@ func _shield(dt: float) -> void:
 	elif not n and stations.shield.auto > 0.0:
 		var want := guard_advice()
 		if not is_nan(want):
-			shield.angle = rotate_toward(shield.angle, want, turn * 0.6 * dt)
+			shield.angle = rotate_toward(shield.angle, want, turn * auto_pace() * dt)
 
 
 func _burst() -> void:
-	if shield.wait > 0.0:
+	if shield.wait > 0.0 or shield.power <= 0.0:
 		return
+	_wear(BURST.cost)
 	shield.burst = BURST.time
 	shield.wait = BURST.wait
 	note("burst", pos)
@@ -505,7 +590,27 @@ func _burst() -> void:
 func covered(angle: float) -> bool:
 	if stations.shield.broken > 0.0:
 		return false
-	return shield.burst > 0.0 or absf(angle_difference(angle, shield.angle)) <= shield.arc * 0.5
+	return shield.burst > 0.0 or absf(angle_difference(angle, shield.angle)) < shield_wide() * 0.5
+
+
+## How wide the shield is now: narrower with every hit, and nothing at all in the end.
+func shield_wide() -> float:
+	return shield.arc * lerpf(0.25, 1.0, shield.power) if shield.power > 0.0 else 0.0
+
+
+## The shield has stopped something. A burst is paid for already.
+func wear(dmg: float) -> void:
+	if shield.burst <= 0.0:
+		_wear(dmg)
+
+
+func _wear(dmg: float) -> void:
+	if shield.power <= 0.0:
+		return
+	shield.power = maxf(0.0, shield.power - dmg * toughness() / SHIELD_HOLDS)
+	if shield.power < 0.02:
+		shield.power = 0.0
+		note("shield_out", pos + Vector2.from_angle(shield.angle) * ring)
 
 
 ## How far a point is from the hull (0 on it), and the tile that is nearest to it.
@@ -586,7 +691,7 @@ func _gun(slot: String, gun: Dictionary, dt: float) -> void:
 		if advice.has("angle"):
 			_turn_gun(gun, advice.angle, dt)
 			fire = absf(angle_difference(gun.angle, advice.angle)) < 0.12
-		own = 0.65
+		own = auto_pace()
 	var weapon: Dictionary = Items.WEAPONS[gun.id]
 	var speed := own * (1.25 if has("loader") else 1.0)
 	if weapon.has("charge"):
@@ -713,6 +818,11 @@ func _our_shot(s: Dictionary) -> void:
 
 
 func _their_shot(s: Dictionary) -> void:
+	for n: int in crew:
+		if crew[n].out and crew[n].at.distance_to(s.pos) < Eva.R + s.r and Eva.hit(self, n, crew[n], s.dmg):
+			s.left = 0.0
+			note("spark", s.pos, {"ours": false})
+			return
 	var gap: Vector2 = s.pos - pos
 	var far := gap.length()
 	var before: float = s.gap
@@ -722,6 +832,7 @@ func _their_shot(s: Dictionary) -> void:
 	if far <= ring + s.r and before > ring - 14.0 and covered(gap.angle()):
 		s.left = 0.0
 		note("block", pos + gap.normalized() * ring)
+		wear(s.dmg)
 		return
 	if far > ring:
 		return
@@ -790,6 +901,7 @@ func _ram(foe: Dictionary, dt: float) -> void:
 		if foe.bump <= 0.0:
 			foe.bump = 0.4
 			note("block", pos + out * ring)
+			wear(3.0 if big else 1.0)
 			foe.vel = out * 260.0 + vel
 			if big:
 				vel -= out * 260.0
@@ -837,19 +949,26 @@ func _rocks(dt: float) -> void:
 		rock.vel *= exp(-0.5 * dt)
 		var gap: Vector2 = rock.pos - pos
 		if gap.length() < ring + rock.r:
-			var near := hull_gap(rock.pos)
-			if near[0] < rock.r:
+			# The shield meets it first, then the hull.
+			var held: bool = covered(gap.angle()) and gap.length() > ring + rock.r - 45.0
+			var deep: float = ring + rock.r - gap.length() if held else rock.r - float(hull_gap(rock.pos)[0])
+			if deep > 0.0:
 				var out := gap.normalized()
 				var into: float = (vel - rock.vel).dot(out)
-				rock.pos += out * (rock.r - near[0])
+				rock.pos += out * deep
 				if into > 0.0:
 					var heavy: float = clampf(rock.r / 70.0, 0.15, 1.0)
 					vel -= out * into * 1.25 * heavy
 					rock.vel += out * into * 0.75
-					if into > 235.0 and rock.r > 40.0:
-						hurt(1, rock.pos - out * rock.r, "rock")
-					elif into > 60.0:
-						note("bump", rock.pos - out * rock.r)
+					var there: Vector2 = rock.pos - out * rock.r
+					if into < ROCK.speed or dash.left > 0.0:
+						if into > 60.0:
+							note("bump", there)
+					elif held:
+						note("block", there)
+						wear(_rock_hits(rock, into))
+					else:
+						hurt(_rock_hits(rock, into), there, "rock")
 		if rock.hp <= 0.0:
 			note("boom", rock.pos, {"r": rock.r * 1.2, "rock": true})
 			if rock.r > 46.0:
@@ -862,6 +981,11 @@ func _rocks(dt: float) -> void:
 			if rng.randf() < 0.06:
 				drop_loot("plate", 1, rock.pos)
 	rocks = rocks.filter(func(r: Dictionary) -> bool: return r.hp > 0.0)
+
+
+## The bigger and the faster, the worse.
+func _rock_hits(rock: Dictionary, into: float) -> float:
+	return clampf(roundf(into / 150.0 * rock.r / 50.0), 1.0, ROCK.most)
 
 
 func _clouds(dt: float) -> void:
@@ -893,6 +1017,15 @@ func _loot(dt: float) -> void:
 	loot = loot.filter(func(i: Dictionary) -> bool: return not i.has("home"))
 
 
+func bring_home(pod: Dictionary) -> void:
+	pod.home = true
+	pods_home += 1
+	note("pod", hatch())
+	drop_loot("plate", 1, hatch())
+	if pods_home < pods.size():
+		say("Pod aboard", "%d of %d" % [pods_home, pods.size()])
+
+
 func _open_pod(pod: Dictionary, dmg: float) -> void:
 	pod.shut -= dmg
 	note("ping", pod.pos)
@@ -912,20 +1045,9 @@ func _goal(dt: float) -> void:
 				spawn(kind, from + Vector2.from_angle(rng.randf() * TAU) * 60.0)
 	match stage:
 		"pods":
-			for pod: Dictionary in pods:
-				if pod.home or pod.shut > 0.0:
-					continue
-				if pod.pos.distance_to(pos) > ring * 1.25:
-					pod.dock = maxf(0.0, pod.dock - dt * 0.5)
-					continue
-				pod.dock += dt / DOCK
-				if pod.dock >= 1.0:
-					pod.home = true
-					pods_home += 1
-					note("pod", pod.pos)
-					drop_loot("plate", 1, pod.pos)
-					if pods_home < pods.size():
-						say("Pod aboard", "%d of %d" % [pods_home, pods.size()])
+			if not _told and pods.any(func(p: Dictionary) -> bool: return p.shut <= 0.0 and p.pos.distance_to(hatch()) < Eva.LINE * 0.9):
+				_told = true
+				say("Pod in reach", "Somebody has to go out through the airlock and bring it in.")
 			if pods_home >= pods.size():
 				_quiet += dt
 				if _quiet > 2.0:
@@ -976,6 +1098,12 @@ func helm_advice() -> Vector2:
 				least = pod.pos.distance_to(pos)
 				goal = pod.pos
 				keep = 250.0 if pod.shut > 0.0 else 0.0
+				if pod.by:
+					goal = pos
+					least = 0.0
+				elif keep == 0.0:
+					# The hatch next to it.
+					goal = pod.pos - _hatch - hatch_way * 90.0
 	var gap := goal - pos
 	var want := gap.normalized() * clampf((gap.length() - keep) / 120.0, -1.0, 1.0)
 	var heading := want if want.length() > 0.3 else gap
@@ -991,7 +1119,10 @@ func helm_advice() -> Vector2:
 		var off: Vector2 = pos + vel * 0.4 - cloud.pos
 		var room: float = off.length() - cloud.r - ring * 0.8
 		if room < 40.0:
-			want += (off.normalized() + off.normalized().orthogonal() * 0.5) * clampf((40.0 - room) / 60.0, 0.0, 1.8)
+			var out := off.normalized()
+			want += (out + out.orthogonal() * signf(out.orthogonal().dot(heading) + 0.01) * 0.9) * clampf((40.0 - room) / 60.0, 0.0, 1.8)
+	if want.length() < 0.25 and gap.length() > keep + 200.0:
+		want += heading.normalized().orthogonal()        # Held in balance between two things.
 	for s: Dictionary in shots:
 		if s.ours:
 			continue
@@ -1070,7 +1201,7 @@ func guard_advice() -> float:
 func station_name(station: String) -> String:
 	if guns.has(station):
 		return Items.WEAPONS[guns[station].id].name if guns[station].id else "Empty mount"
-	return {"helm": "Helm", "shield": "Shield", "patch": "Workshop", "core": "Nova core", "lever": "Nova lever"}[station]
+	return {"helm": "Helm", "shield": "Shield", "patch": "Workshop", "core": "Nova core", "lever": "Nova lever", "battery": "Battery", "lock": "Airlock"}[station]
 
 
 func _nova_prompts(n: int, station: String, out: Dictionary) -> void:
@@ -1099,16 +1230,49 @@ func _nova_prompts(n: int, station: String, out: Dictionary) -> void:
 		out.title += ": first somebody at the core"
 
 
-## What the three buttons do for a player right now: title, main, back, auto (empty = nothing), p (progress 0..1 of what main does or waits for),
-## back_p and auto_p (0..1, how far the wait for these is over).
+func _battery_prompts(c: Dictionary, out: Dictionary) -> void:
+	if c.seat:
+		out.title = "Keep the needle in the band"
+		out.main = "Hold and let go"
+		out.back = "Get up"
+		out.p = cell.fill
+	elif cell.coming > 0.0:
+		out.title = "Shield is back in %d" % ceili(cell.coming)
+	elif shield.power >= 1.0:
+		out.title = "Battery: shield is full"
+	else:
+		out.title = "Battery: shield at %d%%" % ceili(shield.power * 100.0)
+		if at_station("battery") == 0:
+			out.back = "Charge the shield"
+
+
+func _outside_prompts(c: Dictionary, out: Dictionary) -> void:
+	if c.down > 0.0:
+		out.title = "Out cold: %d" % ceili(c.down)
+		out.bad = true
+	elif c.out == "reel":
+		out.title = "Reeled in"
+		out.bad = true
+	else:
+		out.air = clampf(c.air / Eva.AIR, 0.0, 1.0)
+		out.bad = c.air < Eva.LOW or c.stun > 0.0
+		out.title = "Stunned!" if c.stun > 0.0 else ("Bring it to the hatch" if not c.load.is_empty() else "Outside: grab a pod")
+		if Eva.can_enter(self, c):
+			out.back = "Climb in"
+
+
+## What the two buttons do for a player right now: title, main, back (empty = nothing), p (progress 0..1 of what main does or waits for),
+## back_p (0..1, how far the wait for it is over), air (0..1, only outside).
 ## `code` is there only for the one who can read it.
 func prompts(n: int) -> Dictionary:
-	var out := {"title": "", "main": "", "back": "", "auto": "", "p": 1.0, "back_p": 1.0, "auto_p": 1.0, "bad": false, "code": [], "done": 0}
+	var out := {"title": "", "main": "", "back": "", "p": 1.0, "back_p": 1.0, "bad": false, "code": [], "done": 0}
 	if not crew.has(n):
 		return out
 	var c: Dictionary = crew[n]
 	out.back_p = 1.0 - c.seat_wait / SEAT_WAIT
-	out.auto_p = 1.0 - c.auto_wait / auto_wait_max()
+	if c.down > 0.0 or c.out:
+		_outside_prompts(c, out)
+		return out
 	var station: String = c.seat if c.seat != "" else lay.station_at(c.pos)
 	if station == "":
 		out.title = lay.room_name(lay.room_at(c.pos))
@@ -1125,6 +1289,10 @@ func prompts(n: int) -> Dictionary:
 		out.p = c.work
 	elif station in ["core", "lever"]:
 		_nova_prompts(n, station, out)
+	elif station == "battery":
+		_battery_prompts(c, out)
+	elif station == "lock":
+		out.back = "Go outside"
 	elif c.seat == "":
 		if guns.has(station) and guns[station].id == "":
 			return out
@@ -1132,7 +1300,6 @@ func prompts(n: int) -> Dictionary:
 			out.back = "Take over"
 	else:
 		out.back = "Get up"
-		out.auto = "Automatic"
 		match station:
 			"helm":
 				out.main = "Dash"
@@ -1140,6 +1307,10 @@ func prompts(n: int) -> Dictionary:
 			"shield":
 				out.main = "Burst"
 				out.p = 1.0 - shield.wait / BURST.wait
+				out.title = "Shield %d%%" % ceili(shield.power * 100.0)
+				if shield.power <= 0.0:
+					out.main = ""
+					out.title = "Shield empty: to the battery"
 			_:
 				out.main = "Fire"
 				if Items.WEAPONS[guns[station].id].has("charge"):

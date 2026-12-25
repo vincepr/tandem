@@ -46,6 +46,10 @@ func _console(station: String) -> void:
 		tone = (Look.AMBER if fmod(_now, 0.7) < 0.45 else Color.WHITE) if full else Look.DIM.darkened(0.25)
 		if station == "core":
 			draw_arc(at, r * 1.3, -PI / 2, -PI / 2 + TAU * flight.nova.charge, 28, Color(Look.AMBER, 1.0 if full else 0.45), 3.0, true)
+	elif station == "battery":
+		var cell: Dictionary = flight.cell
+		tone = Look.SHIELD if flight.shield.power >= 1.0 or cell.coming > 0.0 or fmod(_now, 0.6) < 0.35 or flight.shield.power > 0.35 else Look.RED
+		draw_arc(at, r * 1.3, -PI / 2, -PI / 2 + TAU * (1.0 - cell.coming / flight.cell_wait() if cell.coming > 0.0 else flight.shield.power), 28, Color(Look.SHIELD, 0.45 if cell.coming > 0.0 else 0.9), 3.0, true)
 	Look.icon(self, pic, at, r * 0.66, tone)
 	if broken:
 		draw_arc(at, r * 1.35, -PI / 2, -PI / 2 + TAU * (1.0 - s.broken / Flight.REPAIR), 28, Color.WHITE, 4.0, true)
@@ -55,12 +59,19 @@ func _console(station: String) -> void:
 	elif s.auto > 0.0:
 		# A ring that runs out, in the colour of whoever set it going.
 		var turn := _now * 2.5
-		draw_arc(at, r * 1.35, turn, turn + TAU * clampf(s.auto / Flight.AUTO_TIME, 0.0, 1.0), 28, Look.of_player(s.by), 4.0, true)
+		draw_arc(at, r * 1.35, turn, turn + TAU * clampf(s.auto / Flight.AUTO_MAX, 0.0, 1.0), 28, Look.of_player(s.by), 4.0, true)
 
 
 func _person(n: int) -> void:
 	var c: Dictionary = flight.crew[n]
+	if c.out:
+		return                      # `SpaceView` draws them.
 	var at := _spot(c.pos)
+	if c.down > 0.0:
+		_out_cold(n, c, at)
+		return
+	if c.seat == "battery":
+		_gauge(n, at)
 	if c.seat_wait > 0.0:
 		# Until this ring is full, the button for taking and leaving stations does nothing. A press that comes too early makes it jump.
 		var wide: float = art.px * (0.62 + 0.5 * c.denied)
@@ -80,6 +91,36 @@ func _person(n: int) -> void:
 		draw_line(at + way * r * 0.75, at + way * r * 1.25, Color.WHITE, 3.5)
 	elif c.seat == "" and c.work > 0.0:
 		draw_arc(at, art.px * 0.55, -PI / 2, -PI / 2 + TAU * c.work, 24, Color.WHITE, 4.0, true)
+
+
+## The gauge of the battery: three quarters of a ring, the band to stay in, the needle; inside it how far the work is.
+func _gauge(n: int, at: Vector2) -> void:
+	var r := art.px * 1.05
+	var from := PI * 0.75
+	var cell: Dictionary = flight.cell
+	var good := flight.in_band()
+	draw_arc(at, r, from, from + PI * 1.5, 40, Look.INK, 13.0, true)
+	draw_arc(at, r, from, from + PI * 1.5, 40, Look.PANEL_UP, 8.0, true)
+	var half: float = Flight.CELL.wide * 0.5
+	draw_arc(at, r, from + PI * 1.5 * clampf(cell.band - half, 0.0, 1.0), from + PI * 1.5 * clampf(cell.band + half, 0.0, 1.0), 16, Color.WHITE if good else Look.of_player(n), 9.0, true)
+	var way := Vector2.from_angle(from + PI * 1.5 * cell.needle)
+	draw_line(at + way * r * 0.72, at + way * r * 1.28, Look.INK, 7.0)
+	draw_line(at + way * r * 0.75, at + way * r * 1.25, Color.WHITE, 3.5)
+	draw_arc(at, r * 0.68, -PI / 2, -PI / 2 + TAU * cell.fill, 30, Look.SHIELD, 5.0, true)
+
+
+## Flat on the floor with stars around the head; the ring says how long.
+func _out_cold(n: int, c: Dictionary, at: Vector2) -> void:
+	person(self, at, c.face, Look.of_player(n).darkened(0.35), 0.8, art.px / 56.0)
+	stars(self, at, _now, art.px * 0.42)
+	draw_arc(at, art.px * 0.62, -PI / 2, -PI / 2 + TAU * clampf(1.0 - c.down / Eva.DOWN, 0.0, 1.0), 28, Look.of_player(n), 4.0, true)
+
+
+static func stars(on: CanvasItem, at: Vector2, now: float, r: float) -> void:
+	for i in 3:
+		var spot := at + Vector2(cos(now * 5.0 + i * TAU / 3.0) * r, sin(now * 5.0 + i * TAU / 3.0) * r * 0.45 - r * 0.5)
+		Look.dot(on, spot, 5.0, Look.INK)
+		Look.dot(on, spot, 3.4, Color("fff1b8"))
 
 
 ## One of the crew from above: boots, shoulders, round helmet with a visor that shows the way they look.
