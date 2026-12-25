@@ -26,7 +26,8 @@ func _at(f: Flight, n: int, station: String) -> void:
 
 func _sit(f: Flight, n: int, station: String) -> void:
 	_at(f, n, station)
-	f.press(n, "main")
+	f.crew[n].seat_wait = 0.0
+	f.press(n, "back")
 	assert_str(f.crew[n].seat).is_equal(station)
 	f.tick(DT)
 
@@ -53,7 +54,7 @@ func test_a_station_has_room_for_one() -> void:
 	var f := _flight()
 	_sit(f, 1, "shield")
 	_at(f, 2, "shield")
-	f.press(2, "main")
+	f.press(2, "back")
 	assert_str(f.crew[2].seat).is_equal("")
 
 
@@ -92,18 +93,29 @@ func test_guns_fire_when_held_and_never_through_the_ship() -> void:
 	assert_float(absf(angle_difference(f.guns.w0.face, f.guns.w0.angle))).is_less_equal(f.guns.w0.arc + 0.001)
 
 
-func test_the_press_that_takes_a_gun_does_not_fire_it() -> void:
+func test_one_button_takes_and_leaves_but_not_twice_within_a_second() -> void:
 	var f := _flight()
 	_at(f, 1, "w0")
-	f.hands[1].main = true
 	f.press(1, "main")
-	_wait(f, 0.5)
-	assert_array(f.shots).is_empty()
-	f.hands[1].main = false
-	_wait(f, 0.1)
-	f.hands[1].main = true
-	_wait(f, 0.5)
-	assert_array(f.shots).is_not_empty()
+	assert_str(f.crew[1].seat).override_failure_message("the work button must not take a station").is_equal("")
+	f.press(1, "back")
+	assert_str(f.crew[1].seat).is_equal("w0")
+	for seat: String in ["w0", ""]:
+		_wait(f, Flight.SEAT_WAIT - 0.1)
+		assert_float(f.prompts(1).back_p).is_between(0.8, 0.99)
+		f.press(1, "back")
+		assert_str(f.crew[1].seat).override_failure_message("too early").is_equal(seat)
+		_wait(f, 0.2)
+		f.press(1, "back")
+		assert_str(f.crew[1].seat).is_equal("" if seat else "w0")
+
+
+func test_leaving_on_automatic_starts_the_same_wait() -> void:
+	var f := _flight()
+	_sit(f, 1, "w0")
+	f.press(1, "auto")
+	f.press(1, "back")
+	assert_str(f.crew[1].seat).is_equal("")
 
 
 func test_every_weapon_brings_a_foe_down() -> void:
@@ -151,7 +163,8 @@ func test_a_broken_station_throws_you_off_until_it_is_mended() -> void:
 	_sit(f, 1, "helm")
 	f._break("helm")
 	assert_str(f.crew[1].seat).is_equal("")
-	f.press(1, "main")
+	f.crew[1].seat_wait = 0.0
+	f.press(1, "back")
 	assert_str(f.crew[1].seat).is_equal("")
 	f.hands[1].main = true
 	_wait(f, Flight.REPAIR + 0.1)
@@ -174,8 +187,6 @@ func test_a_plate_becomes_hull_in_the_workshop() -> void:
 	var f := _flight()
 	f.ship.hull = 10
 	_at(f, 2, "patch")
-	f.hands[2].main = false
-	f.tick(DT)
 	f.hands[2].main = true
 	_wait(f, Flight.PATCH * 2.5)
 	assert_int(f.ship.hull).is_equal(10 + Flight.PATCH_HULL)
@@ -286,7 +297,7 @@ func _flick(f: Flight, n: int, way: Vector2) -> void:
 func test_the_nova_needs_both_and_the_right_code() -> void:
 	var f := _flight()
 	_at(f, 1, "core")
-	f.press(1, "main")
+	f.press(1, "back")
 	assert_str(f.crew[1].seat).override_failure_message("not charged yet").is_equal("")
 	f.nova.charge = 1.0
 	_sit(f, 1, "core")

@@ -14,7 +14,9 @@ There is always one station more than you have hands, so you run, shout, and tru
 4. **One big screen.** Phones are too small for the picture, so they are controllers. Keyboard and gamepads do the same.
 5. **One job for both.** The nova (user, same day: some of the hands-on work of the first prototype back). Rare, strong, and only possible when both leave their
    stations: one reads, one enters, both hold. Repairs got a moment of skill for the same reason. Not more of this per flight than now.
-6. **Nobody decides alone.** Course, stories and money need both. Who gives in keeps the coin.
+6. **One button for places, one for work** (user, after the first test flight). B takes a station and leaves it, with a visible second in between so that nobody
+   hammers it. Shooting, dashing and repairing share the other button.
+7. **Nobody decides alone.** Course, stories and money need both. Who gives in keeps the coin.
 
 ## A flight
 

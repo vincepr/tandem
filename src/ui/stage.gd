@@ -61,6 +61,11 @@ func _console(station: String) -> void:
 func _person(n: int) -> void:
 	var c: Dictionary = flight.crew[n]
 	var at := _spot(c.pos)
+	if c.seat_wait > 0.0:
+		# Until this ring is full, the button for taking and leaving stations does nothing. A press that comes too early makes it jump.
+		var wide: float = art.px * (0.62 + 0.5 * c.denied)
+		draw_arc(at, wide, 0, TAU, 32, Look.INK, 9.0, true)
+		draw_arc(at, wide, -PI / 2, -PI / 2 + TAU * (1.0 - c.seat_wait / Flight.SEAT_WAIT), 32, Color.WHITE if c.denied > 0.0 else Look.of_player(n), 5.0, true)
 	person(self, at, c.face, Look.of_player(n), c.walked, art.px / 56.0)
 	if c.sweet >= 0.0:
 		# The needle: let go while it is in the bright part.

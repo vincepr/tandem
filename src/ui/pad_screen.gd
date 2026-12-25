@@ -193,7 +193,7 @@ func _draw() -> void:
 	draw_circle(knob, 47.0, tone)
 	if pad.has("options"):
 		return
-	var p: Dictionary = pad.get("prompts", {"title": "", "main": "Choose", "back": "Back" if pad.phase == "lobby" else "", "auto": "", "p": 1.0, "auto_p": 1.0, "bad": false})
+	var p: Dictionary = pad.get("prompts", {"title": "", "main": "Choose", "back": "Back" if pad.phase == "lobby" else "", "auto": "", "p": 1.0, "back_p": 1.0, "auto_p": 1.0, "bad": false})
 	for id: String in _buttons():
 		var b: Array = _buttons()[id]
 		if id == "menu":
@@ -201,7 +201,8 @@ func _draw() -> void:
 		elif id == "auto":
 			_round(b, "Auto", p.auto_p, p.auto != "" and p.auto_p >= 1.0, tone, _down.has(id))
 		else:
-			_round(b, p[id], p.p if id == "main" else 1.0, p[id] != "", tone if not p.bad else Look.RED, _down.has(id))
+			var part: float = p.p if id == "main" else p.back_p
+			_round(b, p[id], part, p[id] != "" and (id == "main" or part >= 1.0), tone if not p.bad or id == "back" else Look.RED, _down.has(id))
 	var mid := size.x * 0.5
 	Look.write(self, "Paused" if pad.wait else p.title, Vector2(mid, 44), 28, Look.RED if p.bad else Look.TEXT)
 	var code: Array = p.get("code", [])

@@ -33,7 +33,10 @@ func step(f: Flight, dt: float) -> void:
 	var c: Dictionary = f.crew[n]
 	if c.seat != "" and c.seat != _job:
 		# Leave it running if that is possible and worth it.
-		f.press(n, "auto" if c.auto_wait <= 0.0 and c.seat in ["helm", "shield"] else "back")
+		if c.auto_wait <= 0.0 and c.seat in ["helm", "shield"]:
+			f.press(n, "auto")
+		elif c.seat_wait <= 0.0:
+			f.press(n, "back")
 	elif c.seat != "":
 		_work(f, c.seat, hand)
 	elif _job != "":
@@ -84,8 +87,9 @@ func _pick(f: Flight) -> String:
 func _go(f: Flight, c: Dictionary, hand: Dictionary) -> void:
 	var goal := ShipLayout.centre(f.lay.stations[_job])
 	if c.pos.distance_to(goal) < 0.5:
-		# Tap until it is taken; hold for repairs.
-		hand.main = f.stations[_job].broken > 0.0 or _job in ["patch", "lever"] or not _pressed
+		hand.main = f.stations[_job].broken > 0.0 or _job in ["patch", "lever"]
+		if not hand.main and c.seat_wait <= 0.0:
+			f.press(n, "back")
 		return
 	_way = f.lay.path(c.pos, goal)
 	var next := goal
@@ -105,7 +109,7 @@ func _work(f: Flight, seat: String, hand: Dictionary) -> void:
 					hand.main = not _pressed
 		"core":
 			if f.nova.done == 4:
-				hand.main = f.crew[n].armed
+				hand.main = true
 			elif f.nova_reader() and f.crew[n].flick and _rng.randf() < 0.05 + 0.1 * skill:
 				hand.stick = Flight.WAYS[f.nova.code[f.nova.done]]
 		"shield":

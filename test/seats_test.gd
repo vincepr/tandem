@@ -73,6 +73,7 @@ func test_sticks_and_buttons_reach_the_crew() -> void:
 	game.run._fly("yard")
 	Hands.lean("phone7", Vector2(0, 1))
 	Hands.hold("phone7", "main", "main", true)
+	Hands.hold("phone7", "back", "back", true)
 	Hands.hold("left", "a", "up", true)
 	Hands.hold("left", "b", "right", true)
 	game._physics_process(0.016)

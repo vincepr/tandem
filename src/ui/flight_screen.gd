@@ -217,6 +217,8 @@ func _react() -> void:
 				Game.knock(what.n, 0.1)
 			"up":
 				_play("tap", 0.02, -6.0, 0.8)
+			"denied":
+				_play("wrong", 0.05, -10.0, 1.3)
 			"auto":
 				_play("ready", 0.05, -4.0)
 			"auto_off":
@@ -362,7 +364,7 @@ func _player(n: int) -> void:
 	if p.main:
 		x += _key(n, "main", p.main, Vector2(x, y), p.p, tone) + 14
 	if p.back:
-		_key(n, "back", p.back, Vector2(x, y), 1.0, tone)
+		_key(n, "back", p.back, Vector2(x, y), p.back_p, tone)
 	# Automatic has its own line: its waiting time matters even while walking.
 	y += 25
 	x = box.position.x + 14
@@ -383,7 +385,7 @@ func _key(n: int, what: String, say: String, at: Vector2, p: float, tone: Color)
 	if key:
 		var w := Look.bold.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 14
 		var plate := Rect2(x, at.y - 11, w, 22)
-		Look.box(_hud, plate, tone, Look.INK, 2, 6)
+		Look.box(_hud, plate, tone if what != "back" or p >= 1.0 else tone.darkened(0.5), Look.INK, 2, 6)
 		Look.write(_hud, key, plate.get_center(), 15, Look.INK)
 		x += w + 7
 	var wide := Look.write(_hud, say, Vector2(x, at.y), 17, Look.TEXT if p >= 1.0 or say.begins_with("Hold") or say.begins_with("Let go") else Look.DIM, 1)
@@ -425,16 +427,18 @@ func _crew_prompts() -> void:
 		var c: Dictionary = _flight.crew[n]
 		var p := _flight.prompts(n)
 		_code(n, c, p)
-		if (c.seat != "" and c.seat != "core") or p.main == "" or _flight.result != "":
+		var what := "main" if p.main else "back"
+		if (c.seat != "" and (c.seat != "core" or what == "back")) or p[what] == "" or _flight.result != "":
 			continue
-		var key := Hands.key_for(Game.seats[n], "main")
-		var text: String = p.main
+		var key := Hands.key_for(Game.seats[n], what)
+		var text: String = p[what]
+		var wait: bool = what == "back" and p.back_p < 1.0
 		var at := _to_screen(_flight.tile_to_world(c.pos)) + Vector2(0, -34 if c.sweet < 0.0 else -66)
 		var w := Look.bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		var k := Look.bold.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 12 if key else 0.0
 		var box := Rect2(at.x - (w + k) * 0.5 - 10, at.y - 13, w + k + 20, 26)
 		Look.box(_hud, box, Look.INK, Look.of_player(n), 2, 8)
 		if key:
-			Look.box(_hud, Rect2(box.position + Vector2(4, 4), Vector2(k, 18)), Look.of_player(n), Color.TRANSPARENT, 0, 5)
+			Look.box(_hud, Rect2(box.position + Vector2(4, 4), Vector2(k, 18)), Look.of_player(n).darkened(0.5 if wait else 0.0), Color.TRANSPARENT, 0, 5)
 			Look.write(_hud, key, box.position + Vector2(4 + k * 0.5, 13), 15, Look.INK)
-		Look.write(_hud, text, Vector2(box.position.x + k + 10, at.y), 15, Look.TEXT, 1)
+		Look.write(_hud, text, Vector2(box.position.x + k + 10, at.y), 15, Look.DIM if wait else Look.TEXT, 1)

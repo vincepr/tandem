@@ -12,7 +12,7 @@ signal menu(n: int, what: String)   ## A press outside of a flight.
 signal found                        ## A phone sees other screens nearby than before (`nearby`).
 
 const PORT := 47810
-const VERSION := "tandem-3"
+const VERSION := "tandem-4"
 const HELLO := "%s?" % VERSION
 const HERE := "%s!" % VERSION
 const SETTINGS := "user://settings.cfg"
@@ -250,6 +250,7 @@ func _words(n: int) -> Dictionary:
 	if run.phase == "flight":
 		var p := run.flight.prompts(n)
 		p.p = snappedf(p.p, 0.05)
+		p.back_p = snappedf(p.back_p, 0.05)
 		p.auto_p = snappedf(p.auto_p, 0.05)
 		out["prompts"] = p
 		out["hull"] = [run.ship.hull, run.ship.hull_max]

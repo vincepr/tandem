@@ -5,8 +5,8 @@ class_name Flight extends RefCounted
 ## The ship never turns, only its parts do: guns, shield, thrust.
 ##
 ## Input comes in through `hands` (stick and held button, every frame) and `press()` (main, back, auto).
-## `main` takes a station, then works it. `back` gets up. `auto` gets up too, but the station goes on by itself for a while (`AUTO_TIME`);
-## after that the same person has to wait (`AUTO_WAIT`) before they can do it again.
+## `back` takes a station and leaves it again, but not twice within `SEAT_WAIT`. `main` does the work: fire, dash, burst, repair, mend.
+## `auto` leaves too, but the station goes on by itself for a while (`AUTO_TIME`); after that the same person has to wait (`AUTO_WAIT`).
 ## The advice functions (`helm_advice`, `gun_advice`, `guard_advice`) are the autopilot, and the bots use them as well.
 ##
 ## Broken stations are mended by holding main; letting go while the needle is in the bright part (`SWEET`) saves a lot of time.
@@ -28,6 +28,7 @@ const STURDY := ["patch", "core", "lever"]    ## Stations that never break.
 const REPAIR := 3.0              ## Seconds one person needs to mend a station.
 const PATCH := 1.7               ## Seconds for one plate at the workshop.
 const PATCH_HULL := 3
+const SEAT_WAIT := 1.0           ## Seconds after sitting down or getting up before the next change.
 const AUTO_TIME := 10.0
 const AUTO_WAIT := 24.0
 const ACCEL := 560.0
@@ -57,7 +58,7 @@ var pos := Vector2.ZERO
 var vel := Vector2.ZERO
 var thrust := Vector2.ZERO
 var ring := 0.0                  ## Radius of the shield.
-var crew: Dictionary = {}        ## n -> {pos, seat, work, armed, auto_wait, face, walked, needle, sweet (start of the bright part, -1 = not repairing), flick}
+var crew: Dictionary = {}        ## n -> {pos, seat, seat_wait, denied (counts down after a press that came too early), work, auto_wait, face, walked, needle, sweet (start of the bright part, -1 = not repairing), flick}
 var hands: Dictionary = {}       ## n -> {stick, main}
 var stations: Dictionary = {}    ## name -> {broken (work left, 0 = fine), auto (seconds left), by}
 var guns: Dictionary = {}        ## name -> {id, at, angle, face, arc, wait, charge}
@@ -126,7 +127,7 @@ func has(module: String) -> bool:
 
 func join(n: int) -> void:
 	var start: String = {1: "helm", 2: "shield"}[n]
-	crew[n] = {"pos": ShipLayout.centre(lay.stations[start]), "seat": "", "work": 0.0, "armed": false, "auto_wait": 0.0, "face": 0.0, "walked": 0.0, "needle": 0.0, "sweet": -1.0, "flick": false}
+	crew[n] = {"pos": ShipLayout.centre(lay.stations[start]), "seat": "", "seat_wait": 0.0, "denied": 0.0, "work": 0.0, "auto_wait": 0.0, "face": 0.0, "walked": 0.0, "needle": 0.0, "sweet": -1.0, "flick": false}
 	hands[n] = {"stick": Vector2.ZERO, "main": false}
 	solo = crew.size() < 2
 
@@ -251,16 +252,19 @@ func press(n: int, what: String) -> void:
 	var c: Dictionary = crew[n]
 	match what:
 		"main":
-			if c.seat == "":
-				_sit(n, c)
-			elif c.seat == "helm":
+			if c.seat == "helm":
 				_dash(hands[n].stick)
 			elif c.seat == "shield":
 				_burst()
 		"back":
-			if c.seat != "":
+			if c.seat_wait > 0.0:
+				c.denied = 0.25
+				note("denied", tile_to_world(c.pos))
+			elif c.seat == "":
+				_sit(n, c)
+			else:
 				note("up", tile_to_world(c.pos))
-				c.seat = ""
+				_get_up(c)
 		"auto":
 			if c.seat not in ["", "core"] and c.auto_wait <= 0.0:
 				var s: Dictionary = stations[c.seat]
@@ -268,7 +272,12 @@ func press(n: int, what: String) -> void:
 				s.by = n
 				c.auto_wait = auto_wait_max()
 				note("auto", tile_to_world(c.pos))
-				c.seat = ""
+				_get_up(c)
+
+
+func _get_up(c: Dictionary) -> void:
+	c.seat = ""
+	c.seat_wait = SEAT_WAIT
 
 
 func auto_wait_max() -> float:
@@ -285,8 +294,8 @@ func _sit(n: int, c: Dictionary) -> void:
 	elif station in ["", "patch", "core", "lever"] or stations[station].broken > 0.0 or at_station(station) != 0 or (guns.has(station) and guns[station].id == ""):
 		return
 	c.seat = station
+	c.seat_wait = SEAT_WAIT
 	c.sweet = -1.0
-	c.armed = false
 	c.pos = ShipLayout.centre(lay.stations[station])
 	stations[station].auto = 0.0
 	note("sit", tile_to_world(c.pos), {"n": n})
@@ -294,8 +303,8 @@ func _sit(n: int, c: Dictionary) -> void:
 
 func _crew(n: int, c: Dictionary, hand: Dictionary, dt: float) -> void:
 	c.auto_wait = maxf(0.0, c.auto_wait - dt)
-	if not hand.main:
-		c.armed = true
+	c.seat_wait = maxf(0.0, c.seat_wait - dt)
+	c.denied = maxf(0.0, c.denied - dt)
 	var stick: Vector2 = hand.stick
 	if c.seat != "":
 		if stick.length() > 0.3:
@@ -320,10 +329,9 @@ func _crew(n: int, c: Dictionary, hand: Dictionary, dt: float) -> void:
 		c.needle = fmod(c.needle + dt / NEEDLE, 1.0)
 		stations[station].broken -= dt
 		c.work = 1.0 - stations[station].broken / REPAIR
-		c.armed = false
 		if stations[station].broken <= 0.0:
 			_mended(station)
-	elif hand.main and c.armed and station == "patch" and ship.plates > 0 and ship.hull < ship.hull_max:
+	elif hand.main and station == "patch" and ship.plates > 0 and ship.hull < ship.hull_max:
 		c.work += dt / (PATCH * (0.7 if has("press") else 1.0))
 		if c.work >= 1.0:
 			c.work = 0.0
@@ -381,7 +389,7 @@ func _nova(dt: float) -> void:
 		nova.hold = 0.0
 		return
 	var other := nova_reader()
-	if nova.done == 4 and other and hands[enters].main and crew[enters].armed and hands[other].main:
+	if nova.done == 4 and other and hands[enters].main and hands[other].main:
 		nova.hold += dt / NOVA.hold
 		if nova.hold >= 1.0:
 			_fire_nova(enters)
@@ -572,7 +580,7 @@ func _gun(slot: String, gun: Dictionary, dt: float) -> void:
 		var stick: Vector2 = hands[n].stick
 		if stick.length() > 0.3:
 			_turn_gun(gun, _clamp_gun(gun, stick.angle()), dt)
-		fire = hands[n].main and crew[n].armed
+		fire = hands[n].main
 	elif stations[slot].auto > 0.0:
 		var advice := gun_advice(slot)
 		if advice.has("angle"):
@@ -1086,18 +1094,20 @@ func _nova_prompts(n: int, station: String, out: Dictionary) -> void:
 		else:
 			out.title = "Read the code out loud"
 	elif station == "core" and enters == 0:
-		out.main = "Sit down"
+		out.back = "Sit down"
 	else:
 		out.title += ": first somebody at the core"
 
 
-## What the three buttons do for a player right now: title, main, back, auto (empty = nothing), p (progress 0..1 of what main does or waits for).
+## What the three buttons do for a player right now: title, main, back, auto (empty = nothing), p (progress 0..1 of what main does or waits for),
+## back_p and auto_p (0..1, how far the wait for these is over).
 ## `code` is there only for the one who can read it.
 func prompts(n: int) -> Dictionary:
-	var out := {"title": "", "main": "", "back": "", "auto": "", "p": 1.0, "auto_p": 1.0, "bad": false, "code": [], "done": 0}
+	var out := {"title": "", "main": "", "back": "", "auto": "", "p": 1.0, "back_p": 1.0, "auto_p": 1.0, "bad": false, "code": [], "done": 0}
 	if not crew.has(n):
 		return out
 	var c: Dictionary = crew[n]
+	out.back_p = 1.0 - c.seat_wait / SEAT_WAIT
 	out.auto_p = 1.0 - c.auto_wait / auto_wait_max()
 	var station: String = c.seat if c.seat != "" else lay.station_at(c.pos)
 	if station == "":
@@ -1119,7 +1129,7 @@ func prompts(n: int) -> Dictionary:
 		if guns.has(station) and guns[station].id == "":
 			return out
 		if at_station(station) == 0:
-			out.main = "Take over"
+			out.back = "Take over"
 	else:
 		out.back = "Get up"
 		out.auto = "Automatic"

@@ -2,7 +2,7 @@ extends Node
 ## Everything somebody can hold: two halves of the keyboard, gamepads, and phones (which `Game` feeds in over the network).
 ##
 ## Each is a device with a name: "left" (WASD), "right" (arrows or numpad), "pad0".., "phone<peer>". A device has a stick and four buttons:
-## main, back, auto, menu. In menus the stick also counts as up, down, left, right. Who holds which device is decided in `Game`.
+## main (work, choose), back (take or leave a station, go back), auto, menu. In menus the stick also counts as up, down, left, right. Who holds which device is decided in `Game`.
 
 signal pressed(device: String, what: String)
 signal released(device: String, what: String)
