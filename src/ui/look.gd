@@ -37,6 +37,8 @@ const ICONS := {
 	"patch": [["p", -0.65, -0.65, 0.65, -0.65, 0.65, 0.65, -0.65, 0.65]],
 	"helm": [["o", 0, 0, 0.62], ["l", 0, -0.9, 0, 0.9], ["l", -0.9, 0, 0.9, 0]],
 	"shield": [["l", 0, -0.8, 0.65, -0.5, 0.55, 0.3, 0, 0.85, -0.55, 0.3, -0.65, -0.5, 0, -0.8]],
+	"core": [["c", 0, 0, 0.3], ["l", 0, -0.9, 0, -0.5], ["l", 0, 0.9, 0, 0.5], ["l", -0.9, 0, -0.5, 0], ["l", 0.9, 0, 0.5, 0], ["l", -0.62, -0.62, -0.38, -0.38], ["l", 0.62, 0.62, 0.38, 0.38], ["l", 0.62, -0.62, 0.38, -0.38], ["l", -0.62, 0.62, -0.38, 0.38]],
+	"lever": [["l", -0.6, 0.7, 0.6, 0.7], ["l", -0.1, 0.7, 0.35, -0.35], ["c", 0.42, -0.5, 0.27]],
 	"empty": [["l", -0.4, -0.4, 0.4, 0.4], ["l", 0.4, -0.4, -0.4, 0.4]],
 	"repair": [["l", -0.7, 0.7, 0.2, -0.2], ["o", 0.42, -0.42, 0.34]],
 	"fight": [["l", -0.7, -0.7, 0.7, 0.7], ["l", 0.7, -0.7, -0.7, 0.7], ["l", -0.75, 0.35, -0.35, 0.75], ["l", 0.75, 0.35, 0.35, 0.75]],
@@ -65,6 +67,13 @@ static func dot(on: CanvasItem, at: Vector2, r: float, color: Color) -> void:
 		_dot = ImageTexture.create_from_image(image)
 	var full := r * 64.0 / 62.5
 	on.draw_texture_rect(_dot, Rect2(at.x - full, at.y - full, full * 2.0, full * 2.0), false, color)
+
+
+## An arrow in one of the four directions, for the code of the nova.
+static func arrow(on: CanvasItem, at: Vector2, r: float, way: Vector2, color: Color) -> void:
+	var side := way.orthogonal()
+	on.draw_line(at - way * r * 0.8, at + way * r * 0.2, color, r * 0.42)
+	on.draw_colored_polygon(PackedVector2Array([at + way * r, at + side * r * 0.75, at - side * r * 0.75]), color)
 
 
 static func icon(on: CanvasItem, id: String, at: Vector2, r: float, color: Color, width := 0.0) -> void:

@@ -9,11 +9,23 @@ class_name Flight extends RefCounted
 ## after that the same person has to wait (`AUTO_WAIT`) before they can do it again.
 ## The advice functions (`helm_advice`, `gun_advice`, `guard_advice`) are the autopilot, and the bots use them as well.
 ##
+## Broken stations are mended by holding main; letting go while the needle is in the bright part (`SWEET`) saves a lot of time.
+##
+## The nova is the one job for both: it charges slowly, then one sits down at the core and enters four directions with the stick, which can only
+## be read at the lever at the other end of the ship; then both hold main. Alone, everything happens at the core.
+##
 ## What there is to see or hear is appended to `fx` as {k, at, ...}; the screen empties the list.
 
 const TILE := 38.0
 const WALK := 4.6
-const REPAIR := 2.6              ## Seconds one person needs to mend a station.
+const NEEDLE := 1.0              ## Seconds the needle takes around the ring while somebody repairs.
+const SWEET := 0.2               ## Width of the bright part, as a share of the ring.
+const SWEET_GAIN := 1.0          ## Seconds of work saved by a hit.
+## The nova is full after so many seconds, or so much damage dealt, or a mix of both. `hold` together, then `hit` everything within `reach`.
+const NOVA := {"seconds": 140.0, "damage": 350.0, "hold": 1.1, "hit": 34.0, "reach": 950.0, "stun": 2.5}
+const WAYS := [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
+const STURDY := ["patch", "core", "lever"]    ## Stations that never break.
+const REPAIR := 3.0              ## Seconds one person needs to mend a station.
 const PATCH := 1.7               ## Seconds for one plate at the workshop.
 const PATCH_HULL := 3
 const AUTO_TIME := 10.0
@@ -45,12 +57,14 @@ var pos := Vector2.ZERO
 var vel := Vector2.ZERO
 var thrust := Vector2.ZERO
 var ring := 0.0                  ## Radius of the shield.
-var crew: Dictionary = {}        ## n -> {pos, seat, work, armed, auto_wait, face, walked}
+var crew: Dictionary = {}        ## n -> {pos, seat, work, armed, auto_wait, face, walked, needle, sweet (start of the bright part, -1 = not repairing), flick}
 var hands: Dictionary = {}       ## n -> {stick, main}
 var stations: Dictionary = {}    ## name -> {broken (work left, 0 = fine), auto (seconds left), by}
 var guns: Dictionary = {}        ## name -> {id, at, angle, face, arc, wait, charge}
 var shield := {"angle": 0.0, "arc": 1.0, "burst": 0.0, "wait": 0.0}
 var dash := {"left": 0.0, "wait": 0.0, "way": Vector2.RIGHT}
+
+var nova := {"charge": 0.0, "code": [], "done": 0, "hold": 0.0}    ## `code`: indices into `WAYS`; `done`: how many are entered.
 
 var foes: Array = []
 var shots: Array = []            ## {pos, vel, r, dmg, ours, left, gap, ...}
@@ -101,7 +115,8 @@ func _init(own_ship: Dictionary, sector_id: String, players: Array, rng_seed: in
 	solo = players.size() < 2
 	_lay_out()
 	for i in broken:
-		_break(lay.stations.keys()[rng.randi() % lay.stations.size()])
+		var may := _breakable()
+		_break(may[rng.randi() % may.size()])
 	say(sector.name, sector.line)
 
 
@@ -111,7 +126,7 @@ func has(module: String) -> bool:
 
 func join(n: int) -> void:
 	var start: String = {1: "helm", 2: "shield"}[n]
-	crew[n] = {"pos": ShipLayout.centre(lay.stations[start]), "seat": "", "work": 0.0, "armed": false, "auto_wait": 0.0, "face": 0.0, "walked": 0.0}
+	crew[n] = {"pos": ShipLayout.centre(lay.stations[start]), "seat": "", "work": 0.0, "armed": false, "auto_wait": 0.0, "face": 0.0, "walked": 0.0, "needle": 0.0, "sweet": -1.0, "flick": false}
 	hands[n] = {"stick": Vector2.ZERO, "main": false}
 	solo = crew.size() < 2
 
@@ -209,6 +224,7 @@ func tick(dt: float) -> void:
 	for n: int in crew:
 		_crew(n, crew[n], hands[n], dt)
 	_stations(dt)
+	_nova(dt)
 	_move(dt)
 	_shield(dt)
 	for slot: String in guns:
@@ -246,7 +262,7 @@ func press(n: int, what: String) -> void:
 				note("up", tile_to_world(c.pos))
 				c.seat = ""
 		"auto":
-			if c.seat != "" and c.auto_wait <= 0.0:
+			if c.seat not in ["", "core"] and c.auto_wait <= 0.0:
 				var s: Dictionary = stations[c.seat]
 				s.auto = AUTO_TIME * (1.5 if has("chip") else 1.0) * (1.4 if solo else 1.0)
 				s.by = n
@@ -261,9 +277,15 @@ func auto_wait_max() -> float:
 
 func _sit(n: int, c: Dictionary) -> void:
 	var station := lay.station_at(c.pos)
-	if station in ["", "patch"] or stations[station].broken > 0.0 or at_station(station) != 0 or (guns.has(station) and guns[station].id == ""):
+	if station == "core" and nova.charge >= 1.0 and at_station("core") == 0:
+		nova.code = range(4).map(func(_i: int) -> int: return rng.randi() % 4)
+		nova.done = 0
+		nova.hold = 0.0
+		c.flick = false
+	elif station in ["", "patch", "core", "lever"] or stations[station].broken > 0.0 or at_station(station) != 0 or (guns.has(station) and guns[station].id == ""):
 		return
 	c.seat = station
+	c.sweet = -1.0
 	c.armed = false
 	c.pos = ShipLayout.centre(lay.stations[station])
 	stations[station].auto = 0.0
@@ -278,6 +300,8 @@ func _crew(n: int, c: Dictionary, hand: Dictionary, dt: float) -> void:
 	if c.seat != "":
 		if stick.length() > 0.3:
 			c.face = stick.angle()
+		if c.seat == "core":
+			_enter_code(c, stick)
 		return
 	if stick.length() > 0.1:
 		var before: Vector2 = c.pos
@@ -285,7 +309,15 @@ func _crew(n: int, c: Dictionary, hand: Dictionary, dt: float) -> void:
 		c.walked += before.distance_to(c.pos)
 		c.face = lerp_angle(c.face, stick.angle(), minf(1.0, dt * 14.0))
 	var station := lay.station_at(c.pos)
+	if station == "" or stations[station].broken <= 0.0:
+		c.sweet = -1.0
+	elif c.sweet >= 0.0 and not hand.main:
+		_let_go(c, station)
 	if hand.main and station != "" and stations[station].broken > 0.0:
+		if c.sweet < 0.0:
+			c.sweet = rng.randf_range(0.45, 0.7)
+			c.needle = 0.0
+		c.needle = fmod(c.needle + dt / NEEDLE, 1.0)
 		stations[station].broken -= dt
 		c.work = 1.0 - stations[station].broken / REPAIR
 		c.armed = false
@@ -300,6 +332,90 @@ func _crew(n: int, c: Dictionary, hand: Dictionary, dt: float) -> void:
 			note("patch", tile_to_world(c.pos))
 	else:
 		c.work = 0.0
+
+
+func _let_go(c: Dictionary, station: String) -> void:
+	if c.needle >= c.sweet and c.needle <= c.sweet + SWEET:
+		stations[station].broken = maxf(0.0, stations[station].broken - SWEET_GAIN)
+		note("sweet", tile_to_world(c.pos))
+		if stations[station].broken <= 0.0:
+			_mended(station)
+	c.sweet = -1.0
+
+
+# --- The nova --------------------------------------------------------------------------------------------------------------------------
+
+## Whoever can read the code: the one at the lever while the other sits at the core. Alone, the one at the core. 0 if nobody.
+func nova_reader() -> int:
+	var enters := at_station("core")
+	if enters == 0:
+		return 0
+	if solo:
+		return enters
+	for n: int in crew:
+		if n != enters and crew[n].seat == "" and lay.station_at(crew[n].pos) == "lever":
+			return n
+	return 0
+
+
+## One flick of the stick is one direction; it has to come back to the middle in between. A mistake starts the row again.
+func _enter_code(c: Dictionary, stick: Vector2) -> void:
+	if stick.length() < 0.4:
+		c.flick = true
+	elif stick.length() > 0.65 and c.flick and nova.done < 4:
+		c.flick = false
+		var way := WAYS[nova.code[nova.done]] as Vector2
+		if stick.normalized().dot(way) > 0.8:
+			nova.done += 1
+			note("nova_armed" if nova.done == 4 else "nova_key", tile_to_world(c.pos))
+		else:
+			nova.done = 0
+			note("nova_wrong", tile_to_world(c.pos))
+
+
+func _nova(dt: float) -> void:
+	_charge(dt / NOVA.seconds)
+	var enters := at_station("core")
+	if enters == 0:
+		nova.done = 0
+		nova.hold = 0.0
+		return
+	var other := nova_reader()
+	if nova.done == 4 and other and hands[enters].main and crew[enters].armed and hands[other].main:
+		nova.hold += dt / NOVA.hold
+		if nova.hold >= 1.0:
+			_fire_nova(enters)
+	else:
+		nova.hold = maxf(0.0, nova.hold - dt * 2.0)
+
+
+func _charge(by: float) -> void:
+	if nova.charge < 1.0:
+		nova.charge = minf(1.0, nova.charge + by)
+		if nova.charge >= 1.0:
+			say("The nova is ready", "One to the core, one to the lever." if not solo else "To the core.")
+			note("nova_ready", pos)
+
+
+func _fire_nova(enters: int) -> void:
+	nova.charge = 0.0
+	nova.done = 0
+	nova.hold = 0.0
+	crew[enters].seat = ""
+	note("nova", pos)
+	shots = shots.filter(func(s: Dictionary) -> bool: return s.ours)
+	for foe: Dictionary in foes:
+		if foe.pos.distance_to(pos) < NOVA.reach + foe.r:
+			foe.asleep = false
+			foe.hp -= NOVA.hit
+			foe.hurt = 0.3
+			foe.ion = maxf(foe.ion, NOVA.stun)
+	for rock: Dictionary in rocks:
+		if rock.pos.distance_to(pos) < NOVA.reach * 0.6:
+			rock.hp -= 14.0
+	for pod: Dictionary in pods:
+		if pod.shut > 0.0 and pod.pos.distance_to(pos) < NOVA.reach:
+			_open_pod(pod, 99.0)
 
 
 func _mended(station: String) -> void:
@@ -413,11 +529,15 @@ func hurt(dmg: float, at: Vector2, by: String) -> void:
 		return
 	if _strain >= BREAK_AFTER and _calm <= 0.0:
 		var from := world_to_tile(at)
-		var whole := lay.stations.keys().filter(func(s: String) -> bool: return stations[s].broken <= 0.0 and s != "patch")
-		if whole.size() < lay.stations.size() - 2:
+		var whole := lay.stations.keys().filter(func(s: String) -> bool: return stations[s].broken <= 0.0 and s not in STURDY)
+		if whole.size() <= _breakable().size() - 2:
 			return                  # Two broken at once are enough.
 		whole.sort_custom(func(a: String, b: String) -> bool: return from.distance_to(ShipLayout.centre(lay.stations[a])) < from.distance_to(ShipLayout.centre(lay.stations[b])))
 		_break(whole[0])
+
+
+func _breakable() -> Array:
+	return lay.stations.keys().filter(func(s: String) -> bool: return s not in STURDY)
 
 
 func _break(station: String) -> void:
@@ -610,6 +730,7 @@ func strike(foe: Dictionary, dmg: float, at: Vector2, weapon: Dictionary, way: V
 		note("ping", at)
 		return
 	foe.hp -= dmg
+	_charge(dmg / NOVA.damage)
 	foe.hurt = 0.12
 	var big: bool = Foes.ALL[foe.kind].has("boss")
 	foe.ion = maxf(foe.ion, weapon.get("ion", 0.0) * (0.3 if big else 1.0))
@@ -941,12 +1062,39 @@ func guard_advice() -> float:
 func station_name(station: String) -> String:
 	if guns.has(station):
 		return Items.WEAPONS[guns[station].id].name if guns[station].id else "Empty mount"
-	return {"helm": "Helm", "shield": "Shield", "patch": "Workshop"}[station]
+	return {"helm": "Helm", "shield": "Shield", "patch": "Workshop", "core": "Nova core", "lever": "Nova lever"}[station]
+
+
+func _nova_prompts(n: int, station: String, out: Dictionary) -> void:
+	var enters := at_station("core")
+	var mine: bool = crew[n].seat == "core"
+	if nova_reader() == n:
+		out.code = nova.code
+		out.done = nova.done
+	if mine:
+		out.back = "Get up"
+	if nova.charge < 1.0:
+		out.title += ": %d%%" % int(nova.charge * 100.0)
+	elif mine or (station == "lever" and enters):
+		if nova.done == 4:
+			out.title = "Both together"
+			out.main = "Hold"
+			out.p = nova.hold
+		elif mine:
+			out.title = "Stick: enter the code" if nova_reader() else "Somebody has to be at the lever"
+			out.done = nova.done
+		else:
+			out.title = "Read the code out loud"
+	elif station == "core" and enters == 0:
+		out.main = "Sit down"
+	else:
+		out.title += ": first somebody at the core"
 
 
 ## What the three buttons do for a player right now: title, main, back, auto (empty = nothing), p (progress 0..1 of what main does or waits for).
+## `code` is there only for the one who can read it.
 func prompts(n: int) -> Dictionary:
-	var out := {"title": "", "main": "", "back": "", "auto": "", "p": 1.0, "auto_p": 1.0, "bad": false}
+	var out := {"title": "", "main": "", "back": "", "auto": "", "p": 1.0, "auto_p": 1.0, "bad": false, "code": [], "done": 0}
 	if not crew.has(n):
 		return out
 	var c: Dictionary = crew[n]
@@ -958,13 +1106,15 @@ func prompts(n: int) -> Dictionary:
 	out.title = station_name(station)
 	if stations[station].broken > 0.0:
 		out.title += " is broken"
-		out.main = "Hold to repair"
+		out.main = "Hold to repair" if c.sweet < 0.0 else "Let go in the bright part"
 		out.p = 1.0 - stations[station].broken / REPAIR
 		out.bad = true
 	elif station == "patch":
 		out.title = "Workshop: %d plate%s" % [ship.plates, "" if ship.plates == 1 else "s"]
 		out.main = "Hold to mend hull" if ship.plates > 0 and ship.hull < ship.hull_max else ""
 		out.p = c.work
+	elif station in ["core", "lever"]:
+		_nova_prompts(n, station, out)
 	elif c.seat == "":
 		if guns.has(station) and guns[station].id == "":
 			return out

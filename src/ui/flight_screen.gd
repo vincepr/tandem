@@ -17,6 +17,7 @@ var _cam := Vector2.ZERO
 var _zoom := ZOOM
 var _shake := 0.0
 var _red := 0.0
+var _white := 0.0
 var _now := 0.0
 var _hum := {}                      ## Sounds that may not repeat at once: name -> time
 
@@ -63,6 +64,7 @@ func _process(dt: float) -> void:
 	_now += dt
 	_shake = maxf(0.0, _shake - dt * 2.4)
 	_red = maxf(0.0, _red - dt * 1.6)
+	_white = maxf(0.0, _white - dt * 1.4)
 	_react()
 	_zoom = lerpf(_zoom, ZOOM_BOSS if _flight.stage == "boss" else ZOOM, 1.0 - exp(-1.2 * dt))
 	_cam = _cam.lerp(_flight.pos + _flight.vel * 0.3, 1.0 - exp(-5.0 * dt))
@@ -177,6 +179,26 @@ func _react() -> void:
 				_over.burst(at, Look.AMBER, 22, 260.0, 6.0)
 			"fixed":
 				_play("fixed")
+			"sweet":
+				_play("step")
+				_over.burst(at, Color.WHITE, 16, 200.0, 5.0)
+			"nova_ready":
+				_play("lift", 0.1, 0.0, 1.3)
+			"nova_key":
+				_play("key", 0.02, 0.0, 1.0 + 0.12 * _flight.nova.done)
+			"nova_wrong":
+				_play("wrong")
+			"nova_armed":
+				_play("ready")
+			"nova":
+				_play("heavy", 0.1, 4.0, 0.6)
+				_play("broken", 0.1, 2.0, 0.6)
+				_white = 1.0
+				_shake = 1.5
+				_knock_all(1.0)
+				for i in 4:
+					_over.blast(at, Flight.NOVA.reach * (0.35 + i * 0.22), Look.AMBER)
+				_over.burst(at, Color("fff1b8"), 90, 1500.0, 10.0)
 			"patch":
 				_play("fixed", 0.05, 0.0, 1.25)
 			"loot":
@@ -235,6 +257,8 @@ func _draw_hud() -> void:
 	if _red > 0.0:
 		for i in 5:
 			_hud.draw_rect(Rect2(Vector2.ONE * i * 9.0, size - Vector2.ONE * i * 18.0), Color(Look.RED, 0.28 * _red * (1.0 - i / 5.0)), false, 9.0)
+	if _white > 0.0:
+		_hud.draw_rect(Rect2(Vector2.ZERO, size), Color(1, 0.97, 0.88, 0.75 * _white * _white))
 	_arrows()
 	_ship_state()
 	_goal()
@@ -247,7 +271,7 @@ func _draw_hud() -> void:
 func _ship_state() -> void:
 	var ship: Dictionary = _flight.ship
 	var low: bool = ship.hull <= ship.hull_max * 0.3
-	Look.box(_hud, Rect2(20, 16, 330, 74), Color(Look.PANEL, 0.82), Color.TRANSPARENT, 0, 12)
+	Look.box(_hud, Rect2(20, 16, 330, 100), Color(Look.PANEL, 0.82), Color.TRANSPARENT, 0, 12)
 	Look.write(_hud, "Hull", Vector2(36, 38), 18, Look.DIM, 1)
 	var bar := Rect2(86, 28, 200, 20)
 	_hud.draw_rect(bar.grow(3), Look.INK)
@@ -258,6 +282,12 @@ func _ship_state() -> void:
 	Look.write(_hud, "%d plate%s" % [ship.plates, "" if ship.plates == 1 else "s"], Vector2(62, 70), 17, Look.TEXT, 1)
 	Look.icon(_hud, "scrap", Vector2(170, 70), 9, Look.AMBER)
 	Look.write(_hud, "%d scrap" % (Game.run.scrap + _flight.scrap), Vector2(186, 70), 17, Look.TEXT, 1)
+	var full: bool = _flight.nova.charge >= 1.0
+	Look.icon(_hud, "core", Vector2(46, 97), 9, Look.AMBER)
+	var line := Rect2(66, 93, 160, 8)
+	_hud.draw_rect(line.grow(2), Look.INK)
+	_hud.draw_rect(Rect2(line.position, Vector2(line.size.x * _flight.nova.charge, line.size.y)), Look.AMBER if not full or fmod(_now, 0.7) < 0.45 else Color.WHITE)
+	Look.write(_hud, "Nova ready" if full else "Nova", Vector2(240, 97), 15, Look.TEXT if full else Look.DIM, 1)
 
 
 func _goal() -> void:
@@ -356,11 +386,37 @@ func _key(n: int, what: String, say: String, at: Vector2, p: float, tone: Color)
 		Look.box(_hud, plate, tone, Look.INK, 2, 6)
 		Look.write(_hud, key, plate.get_center(), 15, Look.INK)
 		x += w + 7
-	var wide := Look.write(_hud, say, Vector2(x, at.y), 17, Look.TEXT if p >= 1.0 or say.begins_with("Hold") else Look.DIM, 1)
+	var wide := Look.write(_hud, say, Vector2(x, at.y), 17, Look.TEXT if p >= 1.0 or say.begins_with("Hold") or say.begins_with("Let go") else Look.DIM, 1)
 	if p < 1.0 and p > 0.0:
 		_hud.draw_rect(Rect2(x, at.y + 11, wide, 3), Look.INK)
 		_hud.draw_rect(Rect2(x, at.y + 11, wide * p, 3), Look.AMBER)
 	return x + wide - at.x
+
+
+## The four directions of the nova. Big over the one who can read them, unless their phone shows them; the other one only sees how far they are.
+func _code(n: int, c: Dictionary, p: Dictionary) -> void:
+	var enters: bool = c.seat == "core"
+	if (p.code.is_empty() and not enters) or _flight.nova.done == 4:
+		return
+	var at := _to_screen(_flight.tile_to_world(c.pos)) + Vector2(0, -52)
+	var on_phone: bool = str(Game.seats[n]).begins_with("phone")
+	var open: bool = not p.code.is_empty() and not on_phone
+	if on_phone and not enters:
+		Look.box(_hud, Rect2(at.x - 92, at.y - 15, 184, 30), Look.INK, Look.of_player(n), 2, 8)
+		Look.write(_hud, "Code is on the phone", at, 15, Look.TEXT)
+		return
+	var gap := 42.0 if open else 24.0
+	var box := Rect2(at.x - gap * 2.0 - 6, at.y - gap * 0.55, gap * 4.0 + 12, gap * 1.1)
+	Look.box(_hud, box, Look.INK, Look.of_player(n), 2, 10)
+	for i in 4:
+		var spot := at + Vector2((i - 1.5) * gap, 0)
+		var done: bool = i < _flight.nova.done
+		if open:
+			Look.arrow(_hud, spot, 14.0, Flight.WAYS[p.code[i]], Look.TWO.lerp(Color.WHITE, 0.6) if done else Look.AMBER)
+			if done:
+				Look.dot(_hud, spot + Vector2(0, 19), 2.5, Color.WHITE)
+		else:
+			Look.dot(_hud, spot, 6.0 if done else 4.0, Color.WHITE if done else Look.DIM)
 
 
 ## Next to somebody who stands at something they could use: the key, right there.
@@ -368,11 +424,12 @@ func _crew_prompts() -> void:
 	for n: int in _flight.crew:
 		var c: Dictionary = _flight.crew[n]
 		var p := _flight.prompts(n)
-		if c.seat != "" or p.main == "" or _flight.result != "":
+		_code(n, c, p)
+		if (c.seat != "" and c.seat != "core") or p.main == "" or _flight.result != "":
 			continue
 		var key := Hands.key_for(Game.seats[n], "main")
 		var text: String = p.main
-		var at := _to_screen(_flight.tile_to_world(c.pos)) + Vector2(0, -34)
+		var at := _to_screen(_flight.tile_to_world(c.pos)) + Vector2(0, -34 if c.sweet < 0.0 else -66)
 		var w := Look.bold.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		var k := Look.bold.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 12 if key else 0.0
 		var box := Rect2(at.x - (w + k) * 0.5 - 10, at.y - 13, w + k + 20, 26)

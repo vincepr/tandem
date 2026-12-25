@@ -57,6 +57,9 @@ func _pick(f: Flight) -> String:
 	if f.ship.plates > 0 and f.ship.hull <= f.ship.hull_max - Flight.PATCH_HULL and (f.stage == "gate" or f.ship.hull < f.ship.hull_max * 0.65):
 		if n == f.crew.keys().max():
 			return "patch"
+	# The nova, when it is worth it: the first bot goes to the lever, the second one to the core.
+	if f.nova.charge >= 1.0 and (not f.boss().is_empty() or f.foes.filter(func(o: Dictionary) -> bool: return not o.asleep).size() > 5):
+		return "lever" if n == 1 and not f.solo else "core"
 	if n == 1 and not f.solo:
 		return "helm"
 	# Alone, or the second one: whatever is needed most.
@@ -82,7 +85,7 @@ func _go(f: Flight, c: Dictionary, hand: Dictionary) -> void:
 	var goal := ShipLayout.centre(f.lay.stations[_job])
 	if c.pos.distance_to(goal) < 0.5:
 		# Tap until it is taken; hold for repairs.
-		hand.main = f.stations[_job].broken > 0.0 or _job == "patch" or not _pressed
+		hand.main = f.stations[_job].broken > 0.0 or _job in ["patch", "lever"] or not _pressed
 		return
 	_way = f.lay.path(c.pos, goal)
 	var next := goal
@@ -100,6 +103,11 @@ func _work(f: Flight, seat: String, hand: Dictionary) -> void:
 			for s: Dictionary in f.shots:
 				if not s.ours and s.dmg > 1 and s.pos.distance_to(f.pos) < f.ring + 160.0 and _rng.randf() < 0.1 * skill:
 					hand.main = not _pressed
+		"core":
+			if f.nova.done == 4:
+				hand.main = f.crew[n].armed
+			elif f.nova_reader() and f.crew[n].flick and _rng.randf() < 0.05 + 0.1 * skill:
+				hand.stick = Flight.WAYS[f.nova.code[f.nova.done]]
 		"shield":
 			var want := f.guard_advice()
 			if not is_nan(want):

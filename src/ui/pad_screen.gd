@@ -204,6 +204,12 @@ func _draw() -> void:
 			_round(b, p[id], p.p if id == "main" else 1.0, p[id] != "", tone if not p.bad else Look.RED, _down.has(id))
 	var mid := size.x * 0.5
 	Look.write(self, "Paused" if pad.wait else p.title, Vector2(mid, 44), 28, Look.RED if p.bad else Look.TEXT)
+	var code: Array = p.get("code", [])
+	if not code.is_empty() and p.done < 4:
+		Look.write(self, "Only you see this. Say it out loud!", Vector2(mid, size.y * 0.5 - 92), 20, Look.AMBER, 0, Look.body)
+		for i in 4:
+			var done: bool = i < p.done
+			Look.arrow(self, Vector2(mid + (i - 1.5) * 92.0 - 30.0, size.y * 0.5 - 20), 34.0 if not done else 22.0, Flight.WAYS[code[i]], Look.AMBER if not done else Color(Look.TEXT, 0.35))
 	if pad.has("hull"):
 		var bar := Rect2(mid - 130, 72, 260, 12)
 		draw_rect(bar.grow(3), Look.INK)

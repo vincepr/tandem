@@ -7,7 +7,8 @@ const PAGE := [
 	["shield", "Shield", "The stick turns it. It stops everything, but only on one side. Main button: a burst that closes the whole ring."],
 	["pulse", "Guns", "The stick aims, holding the main button fires. Each gun only covers its own side of the ship."],
 	["chip", "Automatic", "Get up with \"auto\" and the station goes on by itself for ten seconds. Then you have to wait before you can do it again."],
-	["repair", "Repairs", "Now and then a hit breaks a station: hold the main button there. In the workshop you turn hull plates into hull."],
+	["repair", "Repairs", "A broken station blinks red: hold the main button there. Let go while the needle is in the bright part, and it goes much faster. In the workshop you turn hull plates into hull."],
+	["core", "Nova", "Charges slowly and hits everything around you. One sits at the core and enters four directions with the stick, the other reads them out at the lever. Then you both hold the main button."],
 ]
 
 
@@ -19,7 +20,7 @@ func _ready() -> void:
 	add_child(centre)
 	var panel := PanelContainer.new()
 	centre.add_child(panel)
-	var c := Page.column(10)
+	var c := Page.column(7)
 	c.custom_minimum_size.x = 980
 	panel.add_child(c)
 	c.add_child(Look.label("There is always one station more than you have hands", 28, Look.TEXT, Look.bold))

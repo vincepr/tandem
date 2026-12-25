@@ -14,6 +14,6 @@ const ALL := {
 		"line": "A scavenger. It rams, it bites, and it brings its young."},
 	"moth": {"name": "Cinder Moth", "r": 60.0, "hp": 100.0, "speed": 190.0, "touch": 2, "scrap": 18.0, "plate": 1.0, "tone": "#8d4a6b", "boss": true,
 		"line": "Drawn to warm hulls. Where it has been, space burns for a while."},
-	"warden": {"name": "Warden of the Gate", "r": 88.0, "hp": 200.0, "speed": 42.0, "touch": 3, "scrap": 50.0, "plate": 1.0, "tone": "#4d5f8f", "boss": true,
+	"warden": {"name": "Warden of the Gate", "r": 88.0, "hp": 170.0, "speed": 42.0, "touch": 3, "scrap": 50.0, "plate": 1.0, "tone": "#4d5f8f", "boss": true,
 		"line": "Its armour turns after you and nothing goes through. Fly around it, and mind the beam."},
 }

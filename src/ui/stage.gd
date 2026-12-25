@@ -41,6 +41,11 @@ func _console(station: String) -> void:
 		tone = Look.RED
 		line = Look.RED if fmod(_now, 0.6) < 0.35 else Color(Look.RED, 0.25)
 	Look.box(self, Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color("3a1420") if broken else Color("171c30"), line, 2, 7)
+	if station in ["core", "lever"]:
+		var full: bool = flight.nova.charge >= 1.0
+		tone = (Look.AMBER if fmod(_now, 0.7) < 0.45 else Color.WHITE) if full else Look.DIM.darkened(0.25)
+		if station == "core":
+			draw_arc(at, r * 1.3, -PI / 2, -PI / 2 + TAU * flight.nova.charge, 28, Color(Look.AMBER, 1.0 if full else 0.45), 3.0, true)
 	Look.icon(self, pic, at, r * 0.66, tone)
 	if broken:
 		draw_arc(at, r * 1.35, -PI / 2, -PI / 2 + TAU * (1.0 - s.broken / Flight.REPAIR), 28, Color.WHITE, 4.0, true)
@@ -57,7 +62,18 @@ func _person(n: int) -> void:
 	var c: Dictionary = flight.crew[n]
 	var at := _spot(c.pos)
 	person(self, at, c.face, Look.of_player(n), c.walked, art.px / 56.0)
-	if c.seat == "" and c.work > 0.0:
+	if c.sweet >= 0.0:
+		# The needle: let go while it is in the bright part.
+		var r := art.px * 1.05
+		var from: float = -PI / 2 + TAU * c.sweet
+		var hot: bool = c.needle >= c.sweet and c.needle <= c.sweet + Flight.SWEET
+		draw_arc(at, r, 0, TAU, 40, Look.INK, 13.0, true)
+		draw_arc(at, r, 0, TAU, 40, Look.PANEL_UP, 8.0, true)
+		draw_arc(at, r, from, from + TAU * Flight.SWEET, 14, Color.WHITE if hot else Look.of_player(n), 9.0, true)
+		var way := Vector2.from_angle(-PI / 2 + TAU * c.needle)
+		draw_line(at + way * r * 0.72, at + way * r * 1.28, Look.INK, 7.0)
+		draw_line(at + way * r * 0.75, at + way * r * 1.25, Color.WHITE, 3.5)
+	elif c.seat == "" and c.work > 0.0:
 		draw_arc(at, art.px * 0.55, -PI / 2, -PI / 2 + TAU * c.work, 24, Color.WHITE, 4.0, true)
 
 

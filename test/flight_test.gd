@@ -258,3 +258,74 @@ func test_every_foe_hurts_a_ship_that_does_nothing() -> void:
 		f.spawn(kind, f.pos + Vector2(420, 0))
 		_wait(f, 45.0)
 		assert_int(f.ship.hull).override_failure_message(kind + " is harmless").is_less(1000)
+
+
+func test_letting_go_at_the_right_moment_mends_faster() -> void:
+	for hit: bool in [true, false]:
+		var f := _flight()
+		f._break("w0")
+		_at(f, 1, "w0")
+		f.hands[1].main = true
+		f.tick(DT)
+		var goal: float = f.crew[1].sweet + (Flight.SWEET * 0.5 if hit else -0.15)
+		while f.crew[1].needle < goal:
+			f.tick(DT)
+		var left: float = f.stations.w0.broken
+		f.hands[1].main = false
+		f.tick(DT)
+		assert_float(f.stations.w0.broken).is_equal_approx(left - (Flight.SWEET_GAIN if hit else 0.0), 0.001)
+
+
+func _flick(f: Flight, n: int, way: Vector2) -> void:
+	f.hands[n].stick = way
+	_wait(f, 0.05)
+	f.hands[n].stick = Vector2.ZERO
+	_wait(f, 0.05)
+
+
+func test_the_nova_needs_both_and_the_right_code() -> void:
+	var f := _flight()
+	_at(f, 1, "core")
+	f.press(1, "main")
+	assert_str(f.crew[1].seat).override_failure_message("not charged yet").is_equal("")
+	f.nova.charge = 1.0
+	_sit(f, 1, "core")
+	assert_array(f.prompts(1).code).override_failure_message("whoever enters must not see it").is_empty()
+	assert_array(f.prompts(2).code).is_empty()
+	_at(f, 2, "lever")
+	assert_int(f.prompts(2).code.size()).is_equal(4)
+	_wait(f, 0.1)
+	_flick(f, 1, Flight.WAYS[f.nova.code[0]])
+	assert_int(f.nova.done).is_equal(1)
+	_flick(f, 1, -Flight.WAYS[f.nova.code[1]])
+	assert_int(f.nova.done).is_equal(0)
+	for i in 4:
+		_flick(f, 1, Flight.WAYS[f.nova.code[i]])
+	assert_int(f.nova.done).is_equal(4)
+	var foe := f.spawn("gunner", f.pos + Vector2(500, 0))
+	f.hands[1].main = true
+	_wait(f, 2.0)
+	assert_bool(f.foes.has(foe)).override_failure_message("one alone must not be enough").is_true()
+	f.hands[2].main = true
+	_wait(f, Flight.NOVA.hold + 0.1)
+	assert_bool(f.foes.has(foe)).is_false()
+	assert_float(f.nova.charge).is_less(0.1)
+	assert_str(f.crew[1].seat).is_equal("")
+
+
+func test_alone_the_nova_works_from_the_core() -> void:
+	var f := _flight("yard", [1])
+	f.nova.charge = 1.0
+	_sit(f, 1, "core")
+	assert_int(f.prompts(1).code.size()).is_equal(4)
+	_wait(f, 0.1)
+	for i in 4:
+		_flick(f, 1, Flight.WAYS[f.nova.code[i]])
+	f.hands[1].main = true
+	_wait(f, Flight.NOVA.hold + 0.1)
+	assert_float(f.nova.charge).is_less(0.1)
+
+
+func test_core_lever_and_workshop_never_break() -> void:
+	var f := _flight()
+	assert_array(f._breakable()).contains_exactly_in_any_order(["helm", "shield", "w0", "w1"])

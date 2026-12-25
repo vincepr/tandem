@@ -3,7 +3,7 @@ class_name Ships
 ##
 ## To add one: draw the rooms in `rows` (one letter = one room, space = no floor), nose to the right for ours, to the left for theirs.
 ## `doors`: [x, y, "r"] opens the wall between that tile and the one to its right, "d" the one below it.
-## `stations`: helm, shield, patch (the workshop) and one per mount (w0, w1, ...), more than one tile apart. `test/data_test.gd` checks all of this.
+## `stations`: helm, shield, patch (the workshop), core and lever (the nova, far apart) and one per mount (w0, w1, ...), more than one tile apart. `test/data_test.gd` checks all of this.
 ## `mounts`: size, the direction the gun looks (degrees, 0 = right, 90 = down) and how far it turns to each side.
 ## `speed` is a factor, `shield` the width of the shield in degrees, `aux` the number of module slots. `fins` are only for the look.
 ## Keep them compact: the whole ship has to leave room on the screen for what is coming.
@@ -23,7 +23,7 @@ const OURS := {
 			"  SSDD  "],
 		"rooms": {"U": "Upper gun", "K": "Workshop", "C": "Corridor", "H": "Helm", "S": "Shield", "D": "Lower gun"},
 		"doors": [[3, 1, "d"], [4, 1, "d"], [1, 2, "r"], [5, 2, "r"], [3, 3, "d"], [4, 3, "d"]],
-		"stations": {"helm": [7, 2], "shield": [2, 5], "patch": [0, 3], "w0": [3, 0], "w1": [5, 5]},
+		"stations": {"helm": [7, 2], "shield": [2, 5], "patch": [0, 3], "w0": [3, 0], "w1": [5, 5], "core": [1, 2], "lever": [6, 3]},
 		"fins": [[[0.8, 2.1], [0.2, 0.7], [2.2, 0.8]], [[0.8, 3.9], [0.2, 5.3], [2.2, 5.2]], [[7.8, 2.1], [9.0, 3], [7.8, 3.9]]],
 	},
 	"anvil": {
@@ -40,7 +40,7 @@ const OURS := {
 			"  DDDDD  "],
 		"rooms": {"U": "Upper gun", "A": "Tail gun", "K": "Workshop", "S": "Shield", "H": "Helm", "D": "Lower gun"},
 		"doors": [[1, 1, "r"], [6, 1, "r"], [3, 1, "d"], [1, 3, "r"], [3, 2, "r"], [6, 3, "r"], [5, 3, "d"], [1, 4, "r"], [6, 4, "r"]],
-		"stations": {"helm": [8, 2], "shield": [5, 2], "patch": [2, 3], "w0": [4, 0], "w1": [4, 5], "w2": [0, 2]},
+		"stations": {"helm": [8, 2], "shield": [5, 2], "patch": [2, 3], "w0": [4, 0], "w1": [4, 5], "w2": [0, 2], "core": [0, 4], "lever": [7, 4]},
 		"fins": [[[0.6, 1.4], [0.2, -0.2], [2.4, 0.2]], [[0.6, 4.6], [0.2, 6.2], [2.4, 5.8]], [[8.8, 1.6], [9.7, 3], [8.8, 4.4]]],
 	},
 	"lantern": {
@@ -57,7 +57,7 @@ const OURS := {
 			"  KKKK  "],
 		"rooms": {"U": "Gun", "S": "Shield", "H": "Helm", "K": "Workshop"},
 		"doors": [[1, 1, "r"], [5, 1, "r"], [1, 4, "r"], [5, 4, "r"]],
-		"stations": {"helm": [7, 2], "shield": [0, 2], "patch": [4, 5], "w0": [3, 0]},
+		"stations": {"helm": [7, 2], "shield": [0, 2], "patch": [4, 5], "w0": [3, 0], "core": [0, 4], "lever": [7, 4]},
 		"fins": [[[7.8, 1.9], [8.8, 3], [7.8, 4.1]], [[0.2, 1.4], [0.4, -0.1], [2.2, 0.2]], [[0.2, 4.6], [0.4, 6.1], [2.2, 5.8]]],
 	},
 }

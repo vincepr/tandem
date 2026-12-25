@@ -6,12 +6,18 @@ func test_every_station_exists_and_can_be_reached() -> void:
 	for id: String in Ships.OURS:
 		var lay := ShipLayout.of(id)
 		var data := lay.data
-		var needed := ["helm", "shield", "patch"] + range(data.mounts.size()).map(func(i: int) -> String: return "w%d" % i)
+		var needed := ["helm", "shield", "patch", "core", "lever"] + range(data.mounts.size()).map(func(i: int) -> String: return "w%d" % i)
 		for station: String in needed:
 			assert_bool(lay.stations.has(station)).override_failure_message("%s has no %s" % [id, station]).is_true()
 			var way := lay.path(ShipLayout.centre(lay.stations.helm), ShipLayout.centre(lay.stations[station]))
 			assert_int(way.size()).override_failure_message("%s: no way to %s" % [id, station]).is_greater(0)
 		assert_int(lay.stations.size()).is_equal(needed.size())
+
+
+func test_core_and_lever_are_far_apart() -> void:
+	for id: String in Ships.OURS:
+		var lay := ShipLayout.of(id)
+		assert_int(lay.path(ShipLayout.centre(lay.stations.core), ShipLayout.centre(lay.stations.lever)).size()).override_failure_message(id).is_greater(5)
 
 
 func test_stations_do_not_crowd_each_other() -> void:
@@ -72,5 +78,5 @@ func test_events_always_leave_a_way_and_name_real_things() -> void:
 
 
 func test_every_icon_exists() -> void:
-	for id: String in Items.WEAPONS.keys() + Items.MODULES.keys() + ["helm", "shield", "patch", "repair", "fight", "event", "shop", "scrap", "plate", "pod", "gate", "empty"]:
+	for id: String in Items.WEAPONS.keys() + Items.MODULES.keys() + ["helm", "shield", "patch", "core", "lever", "repair", "fight", "event", "shop", "scrap", "plate", "pod", "gate", "empty"]:
 		assert_bool(Look.ICONS.has(id)).override_failure_message("no icon for " + id).is_true()

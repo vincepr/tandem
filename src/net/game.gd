@@ -12,7 +12,7 @@ signal menu(n: int, what: String)   ## A press outside of a flight.
 signal found                        ## A phone sees other screens nearby than before (`nearby`).
 
 const PORT := 47810
-const VERSION := "tandem-2"
+const VERSION := "tandem-3"
 const HELLO := "%s?" % VERSION
 const HERE := "%s!" % VERSION
 const SETTINGS := "user://settings.cfg"
