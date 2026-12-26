@@ -15,6 +15,7 @@ static func think(f: Flight, foe: Dictionary, dt: float) -> void:
 		"lancer": _lancer(f, foe, dt)
 		"mine": _mine(f, foe, dt)
 		"nest": _nest(f, foe, dt)
+		"rammer": _rammer(f, foe, dt)
 		"jackal": _jackal(f, foe, dt)
 		"moth": _moth(f, foe, dt)
 		"warden": _warden(f, foe, dt)
@@ -109,6 +110,35 @@ static func _nest(f: Flight, foe: Dictionary, dt: float) -> void:
 			child.vel = Vector2.from_angle(foe.face * 3.0) * 200.0
 
 
+## Never shoots. Lines up, and throws itself at the ship; `Flight._ram` ends it there. If it misses it tries again.
+static func _rammer(f: Flight, foe: Dictionary, dt: float) -> void:
+	match str(foe.do):
+		"":
+			_circle(f, foe, 400.0, dt)
+			if foe.t <= 0.0 and foe.pos.distance_to(f.pos) < 480.0:
+				foe.do = "ready"
+				foe.t = 1.4
+				f.note("aimed", foe.pos)
+		"ready":
+			_line_up(f, foe, 640.0, 1.2, dt)
+		"charge":
+			foe.vel *= exp(-0.5 * dt)
+			if foe.t <= 0.0:
+				_rest(foe, 1.0)
+
+
+## Backs off a little with the ship in sight, then charges for so many seconds.
+static func _line_up(f: Flight, foe: Dictionary, speed: float, seconds: float, dt: float) -> void:
+	_steer(foe, (foe.pos - f.pos).normalized() * 60.0, 4.0, dt)
+	foe.aim = (f.pos + f.vel * 0.4 - foe.pos).angle() if foe.t > 0.25 else foe.aim
+	foe.face = foe.aim
+	if foe.t <= 0.0:
+		foe.do = "charge"
+		foe.t = seconds
+		foe.vel = Vector2.from_angle(foe.aim) * speed
+		f.note("charge", foe.pos)
+
+
 ## Circle, bite three times, howl for mites, charge.
 static func _jackal(f: Flight, foe: Dictionary, dt: float) -> void:
 	var angry: float = 0.75 if foe.hp < foe.hp_max * 0.5 else 1.0
@@ -139,14 +169,7 @@ static func _jackal(f: Flight, foe: Dictionary, dt: float) -> void:
 			f.note("howl", foe.pos)
 			_rest(foe, 1.6 * angry)
 		"ready":
-			_steer(foe, (foe.pos - f.pos).normalized() * 60.0, 4.0, dt)
-			foe.aim = (f.pos + f.vel * 0.4 - foe.pos).angle() if foe.t > 0.25 else foe.aim
-			foe.face = foe.aim
-			if foe.t <= 0.0:
-				foe.do = "charge"
-				foe.t = 1.0
-				foe.vel = Vector2.from_angle(foe.aim) * 660.0
-				f.note("charge", foe.pos)
+			_line_up(f, foe, 660.0, 1.0, dt)
 		"charge":
 			foe.vel *= exp(-0.7 * dt)
 			if foe.t <= 0.0:

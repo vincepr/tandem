@@ -14,8 +14,9 @@ There is always one station more than you have hands, so you run, shout, and tru
 3. **Reasons to change places** (user, 2026-12-25). The shield wears away and only the battery brings it back; the big things have to be fetched by hand; and a
    station that is left goes on for a moment, slowly, without a button for it.
 4. **One big screen.** Phones are too small for the picture, so they are controllers. Keyboard and gamepads do the same.
-5. **One job for both.** The nova (user, same day: some of the hands-on work of the first prototype back). Rare, strong, and only possible when both leave their
-   stations: one reads, one enters, both hold. Repairs got a moment of skill for the same reason. Not more of this per flight than now.
+5. **Shifts, not posts** (user, 2026-12-26). The control station is the strongest place aboard: shield and all free guns on one stick. So nobody may stay: ten
+   seconds, then thirty of rest, each for themselves. Two people cannot keep it manned all the time, and that is intended: they swap with the helm and do the small
+   jobs in between. It took the place of the shield station (too weak on its own) and of the nova, a job for both with a code to read out (too much beside it).
 6. **One button for places, one for work** (user, after the first test flight). B takes a station and leaves it, with a visible second in between so that nobody
    hammers it. Shooting, dashing and repairing share the other button.
 7. **Nobody decides alone.** Course, stories and money need both. Who gives in keeps the coin.
@@ -27,7 +28,8 @@ Find the pods, bring each aboard by hand, beat the big one if there is one, fly 
 - Outside one is slow, short of air and helpless: a small shot stuns, a big one ends the trip. Dying costs time, not the flight, and has to be funny (reeled in on
   the line). Both may go at once; then nobody defends the ship.
 - The ship never turns, so each gun has its side of the sky, and the pilot decides which gun has something to do.
-- The shield stops everything, rocks too, but only on one side, and every hit makes it smaller. The gunner's blind side is the shield's side.
+- The shield stops shots and beams, on its side only, and every hit makes it smaller. It does not stop anything that rams (user, 2026-12-26): not rocks, not the big
+  ones, not the rare rammer that does nothing else. That is the pilot's job, or the guns'.
 - Plates come from pods, big foes and the trader; the workshop turns them into hull. Time is the price.
 
 **The big ones** each ask something else: the Jackal charges in a line (dash), the Moth takes away room to fly (steer), the Warden has armour that
@@ -40,13 +42,15 @@ Slots: light and heavy mounts, bays, and power as the limit for all of them.
 
 ## Ships
 
-- **Wren:** two guns, a corridor between everything. The one to learn on.
-- **Anvil:** three guns, no corridor, slow, small shield. Wants to stand and shoot.
-- **Lantern:** one gun that turns all the way round, wide shield, quick, thin.
+Each has one thing that the others do not (user, 2026-12-26).
+
+- **Wren:** the fast one. Two guns, a corridor between everything.
+- **Anvil:** mends its own hull, slowly. Three guns, no corridor, slow, small shield. Wants to stand and shoot.
+- **Lantern:** two shields, front and back, together twice as strong. One gun that turns all the way round, thin hull.
 
 ## Next, in this order
 
-1. Play it with two people. Where is somebody without a job? Is ten seconds of automatic too much or too little?
+1. Play it with two people. Where is somebody without a job? Are ten seconds at the control station and thirty of rest right?
 2. More sectors that change the task: something to escort, a chase, a place without light.
 3. Weapon and module upgrades like gems in Lovers: two parts make another behaviour.
 4. New ships as a reward.

@@ -41,12 +41,7 @@ func _console(station: String) -> void:
 		tone = Look.RED
 		line = Look.RED if fmod(_now, 0.6) < 0.35 else Color(Look.RED, 0.25)
 	Look.box(self, Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color("3a1420") if broken else Color("171c30"), line, 2, 7)
-	if station in ["core", "lever"]:
-		var full: bool = flight.nova.charge >= 1.0
-		tone = (Look.AMBER if fmod(_now, 0.7) < 0.45 else Color.WHITE) if full else Look.DIM.darkened(0.25)
-		if station == "core":
-			draw_arc(at, r * 1.3, -PI / 2, -PI / 2 + TAU * flight.nova.charge, 28, Color(Look.AMBER, 1.0 if full else 0.45), 3.0, true)
-	elif station == "battery":
+	if station == "battery":
 		var cell: Dictionary = flight.cell
 		tone = Look.SHIELD if flight.shield.power >= 1.0 or cell.coming > 0.0 or fmod(_now, 0.6) < 0.35 or flight.shield.power > 0.35 else Look.RED
 		draw_arc(at, r * 1.3, -PI / 2, -PI / 2 + TAU * (1.0 - cell.coming / flight.cell_wait() if cell.coming > 0.0 else flight.shield.power), 28, Color(Look.SHIELD, 0.45 if cell.coming > 0.0 else 0.9), 3.0, true)
@@ -77,6 +72,12 @@ func _person(n: int) -> void:
 		var wide: float = art.px * (0.62 + 0.5 * c.denied)
 		draw_arc(at, wide, 0, TAU, 32, Look.INK, 9.0, true)
 		draw_arc(at, wide, -PI / 2, -PI / 2 + TAU * (1.0 - c.seat_wait / Flight.SEAT_WAIT), 32, Color.WHITE if c.denied > 0.0 else Look.of_player(n), 5.0, true)
+	elif c.seat == "control":
+		# The shift runs out.
+		var left: float = 1.0 - c.sat / Flight.CONTROL.time
+		var hot := left < 0.3 and fmod(_now, 0.4) < 0.2
+		draw_arc(at, art.px * 0.62, 0, TAU, 32, Look.INK, 9.0, true)
+		draw_arc(at, art.px * 0.62, -PI / 2, -PI / 2 + TAU * maxf(0.0, left), 32, Color.WHITE if hot else Look.of_player(n), 5.0, true)
 	person(self, at, c.face, Look.of_player(n), c.walked, art.px / 56.0)
 	if c.sweet >= 0.0:
 		# The needle: let go while it is in the bright part.

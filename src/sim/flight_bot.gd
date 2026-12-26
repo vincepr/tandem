@@ -1,7 +1,7 @@
 class_name FlightBot extends RefCounted
 ## Plays one crew member through the same hands a person has. For tests, for `tools/duel.gd`, and to watch.
 ##
-## `skill` 0..1: how soon it reacts and how well it aims. The first bot likes the helm, the second one guns and shield.
+## `skill` 0..1: how soon it reacts and how well it aims. Both take their turns at the control station whenever something is awake; in between the first bot flies, and the second one mends, charges, fetches and shoots.
 
 var n := 1
 var skill := 0.7
@@ -59,20 +59,19 @@ func _pick(f: Flight) -> String:
 	if f.ship.plates > 0 and f.ship.hull <= f.ship.hull_max - Flight.PATCH_HULL and (f.stage == "gate" or f.ship.hull < f.ship.hull_max * 0.65):
 		if n == f.crew.keys().max():
 			return "patch"
-	# Charge in time, sooner if it is quiet.
 	var awake := f.foes.filter(func(o: Dictionary) -> bool: return not o.asleep and o.pos.distance_to(f.pos) < 700.0).size()
+	# A shift at the control station, as soon as one is rested and somebody or something else flies.
+	if awake > 0 and f.stations.control.broken <= 0.0 and (mine == "control" or (taken != "control" and f.crew[n].rest <= 0.0)):
+		if mine == "control" or not (n == 1 and not f.solo and other.rest <= 0.0 and other.out == "" and other.down <= 0.0):
+			return "control"
+	# Charge in time, sooner if it is quiet.
 	if (n == 2 or f.solo) and f.cell.coming <= 0.0 and (f.shield.power < 0.35 or (mine == "battery" and f.shield.power < 1.0) or (awake == 0 and f.shield.power < 0.7)):
 		return "battery"
 	if (n == 2 or f.solo) and awake < 3 and _pod(f):
 		return "lock"
-	# The nova, when it is worth it: the first bot goes to the lever, the second one to the core.
-	if f.nova.charge >= 1.0 and (not f.boss().is_empty() or f.foes.filter(func(o: Dictionary) -> bool: return not o.asleep).size() > 5):
-		return "lever" if n == 1 and not f.solo else "core"
 	if n == 1 and not f.solo:
 		return "helm"
 	# Alone, or the second one: whatever is needed most.
-	var threat := not is_nan(f.guard_advice())
-	var guarded: bool = taken == "shield" or f.stations.shield.auto > 0.0
 	var best := ""
 	var least := INF
 	for slot: String in f.guns:
@@ -82,11 +81,9 @@ func _pick(f: Flight) -> String:
 			best = slot
 	if f.solo and f.stations.helm.auto <= 0.0 and (best == "" or f.stage == "gate"):
 		return "helm"
-	if threat and not guarded and f.shots.size() > (3 if best else 0) and f.stations.shield.broken <= 0.0:
-		return "shield"
 	if best:
 		return best
-	return mine if mine else "shield"
+	return "helm" if taken == "control" else "w0"
 
 
 ## A pod that can be fetched from here, {} if there is none.
@@ -116,7 +113,7 @@ func _outside(f: Flight, c: Dictionary, hand: Dictionary) -> void:
 func _go(f: Flight, c: Dictionary, hand: Dictionary) -> void:
 	var goal := ShipLayout.centre(f.lay.stations[_job])
 	if c.pos.distance_to(goal) < 0.5:
-		hand.main = f.stations[_job].broken > 0.0 or _job in ["patch", "lever"]
+		hand.main = f.stations[_job].broken > 0.0 or _job == "patch"
 		if not hand.main and c.seat_wait <= 0.0:
 			f.press(n, "back")
 		return
@@ -136,19 +133,22 @@ func _work(f: Flight, seat: String, hand: Dictionary) -> void:
 			for s: Dictionary in f.shots:
 				if not s.ours and s.dmg > 1 and s.pos.distance_to(f.pos) < f.ring + 160.0 and _rng.randf() < 0.1 * skill:
 					hand.main = not _pressed
-		"core":
-			if f.nova.done == 4:
-				hand.main = true
-			elif f.nova_reader() and f.crew[n].flick and _rng.randf() < 0.05 + 0.1 * skill:
-				hand.stick = Flight.WAYS[f.nova.code[f.nova.done]]
 		"battery":
 			hand.main = f.cell.needle < f.cell.band
-		"shield":
+		"control":
 			var want := f.guard_advice()
+			var least := INF
+			hand.main = false
+			for slot: String in f.guns:
+				var advice := f.gun_advice(slot)
+				if advice.has("far") and f.stations[slot].broken <= 0.0:
+					hand.main = true
+					if is_nan(want) or least < INF:
+						if advice.far < least:
+							least = advice.far
+							want = advice.angle
 			if not is_nan(want):
-				hand.stick = Vector2.from_angle(want + _wobble)
-			var near := f.shots.filter(func(s: Dictionary) -> bool: return not s.ours and s.pos.distance_to(f.pos) < f.ring + 90.0)
-			hand.main = near.size() > 6 and not _pressed
+				hand.stick = Vector2.from_angle(want + _wobble * 0.4)
 		_:
 			var advice := f.gun_advice(seat)
 			if advice.has("angle"):

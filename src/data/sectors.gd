@@ -4,6 +4,9 @@ class_name Sectors
 ## Always the same course: bring all `pods` aboard (somebody has to go out and get them, see `Eva`), then the `boss` comes (if there is one), then the gate opens and you fly in.
 ## `size` radius of the place, `rocks` how many, `clouds` burning clouds, `guards` one group per pod (they sleep until you come near),
 ## `shut` how many pods sit in crystal that has to be shot open, `flow` [seconds, groups]: every so often one of the groups arrives, at most `most` at once.
+## Now and then one of the `RARE` comes along with such a group, in any place.
+
+const RARE := {"kind": "rammer", "chance": 0.18}
 
 const ALL := {
 	"yard": {"name": "The scrapyard", "line": "Drifting wrecks, three pods, and something that lives there.",

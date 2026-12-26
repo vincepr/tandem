@@ -141,7 +141,7 @@ static func _facts(id: String) -> String:
 		return "Pods: %d. %s" % [sector.pods, "Waits there: " + Foes.ALL[sector.boss].name if sector.boss else "Nobody big around"]
 	var data: Dictionary = Ships.OURS[id]
 	var fit: Array = data.fit.values().map(func(item: String) -> String: return Items.get_item(item).name)
-	return "Hull %d, speed %d%%, shield %d°, power %d. Guns: %d, bays: %d. Aboard: %s" % [data.hull, data.speed * 100, data.shield, data.power, data.mounts.size(), data.aux, ", ".join(fit)]
+	return "Hull %d, speed %d%%, shield %s%d°, power %d. Guns: %d, bays: %d. Aboard: %s" % [data.hull, data.speed * 100, "2 x " if data.sides > 1 else "", data.shield, data.power, data.mounts.size(), data.aux, ", ".join(fit)]
 
 
 func _map(view: Dictionary) -> Control:

@@ -224,6 +224,13 @@ func _foe(foe: Dictionary) -> void:
 			Look.dot(self, at, r, tone.darkened(0.35))
 			Look.dot(self, at + LIT * 3.0, r * 0.75, tone.darkened(0.1))
 			Look.dot(self, at, r * 0.4, Look.RED if fmod(_now, 0.16 if fuse else 1.0) < 0.08 or (not fuse and fmod(_now, 1.0) < 0.2) else Look.INK)
+		"rammer":
+			if foe.do in ["ready", "charge"]:
+				flame(self, at - ahead * r * 1.1, r * (1.3 if foe.do == "charge" else 0.7), at.x, _now)
+			_body(foe.kind, at, foe.face, [Vector2(r * 1.5, r * 0.55), Vector2(r * 0.7, r * 0.95), Vector2(-r * 1.1, r * 0.6), Vector2(-r * 0.7, 0), Vector2(-r * 1.1, -r * 0.6), Vector2(r * 0.7, -r * 0.95), Vector2(r * 1.5, -r * 0.55)], tone)
+			draw_line(at + ahead * r * 1.45 - ahead.orthogonal() * r * 0.8, at + ahead * r * 1.45 + ahead.orthogonal() * r * 0.8, Look.INK, 13.0)
+			draw_line(at + ahead * r * 1.45 - ahead.orthogonal() * r * 0.7, at + ahead * r * 1.45 + ahead.orthogonal() * r * 0.7, Look.RED, 7.0)
+			_eye(at + ahead * r * 0.3, r * 0.3)
 		"nest":
 			_body(foe.kind, at, foe.face, range(11).map(func(i: int) -> Vector2: return Vector2.from_angle(i * TAU / 11.0) * r * (1.08 if i % 2 else 0.86)), tone)
 			for i in 4:
@@ -305,7 +312,7 @@ func _warnings() -> void:
 				var set_ := bool(foe.t < 0.4)
 				draw_line(foe.pos, foe.pos + Vector2.from_angle(foe.aim) * 1100.0, Color(Look.RED if set_ else Look.AMBER, 0.85 if set_ else 0.4), 4.0 if set_ else 2.0, true)
 			"ready":
-				draw_line(foe.pos, foe.pos + Vector2.from_angle(foe.aim) * 640.0, Color(Look.AMBER, 0.3 + 0.3 * sin(_now * 30.0)), 60.0)
+				draw_line(foe.pos, foe.pos + Vector2.from_angle(foe.aim) * 640.0, Color(Look.AMBER, 0.3 + 0.3 * sin(_now * 30.0)), foe.r + 2.0)
 			"fuse":
 				draw_arc(foe.pos, foe.r + 90.0 * clampf(foe.t / 0.9, 0.0, 1.0), 0, TAU, 32, Look.AMBER, 3.0, true)
 			"beam_ready":
@@ -338,7 +345,7 @@ func _gun(slot: String) -> void:
 	if gun.id == "":
 		return
 	var way := Vector2.from_angle(gun.angle)
-	var who := flight.at_station(slot)
+	var who := flight.gunner(slot)
 	var tone := Color("aab6d8")
 	if who:
 		tone = Look.of_player(who)
@@ -403,28 +410,27 @@ func _outside(n: int, c: Dictionary) -> void:
 func _shield() -> void:
 	var r := flight.ring
 	var at := flight.pos
-	if flight.stations.shield.broken > 0.0:
+	if flight.stations.control.broken > 0.0:
 		for i in 12:
 			if fmod(_now * 3.0 + i * 0.37, 1.0) < 0.12:
 				draw_arc(at, r, i * TAU / 12.0, i * TAU / 12.0 + 0.3, 6, Color(Look.RED, 0.6), 3.0, true)
 		return
 	draw_arc(at, r, 0, TAU, 72, Color(Look.SHIELD, 0.13), 2.0, true)
 	var half: float = flight.shield_wide() * 0.5
-	if flight.shield.burst > 0.0:
-		half = PI
-		Look.dot(self, at, r, Color(Look.SHIELD, 0.13))
-	var who := flight.at_station("shield")
+	var who := flight.at_station("control")
 	var a: float = flight.shield.angle
 	if flight.cell.coming > 0.0:
 		# It grows back in the background.
 		var soon: float = flight.shield.arc * 0.5 * (1.0 - flight.cell.coming / flight.cell_wait())
-		draw_arc(at, r, a - soon, a + soon, 48, Color(Look.SHIELD, 0.3 + 0.15 * sin(_now * 12.0)), 5.0, true)
+		for side: float in flight.shield_sides():
+			draw_arc(at, r, side - soon, side + soon, 48, Color(Look.SHIELD, 0.3 + 0.15 * sin(_now * 12.0)), 5.0, true)
 	if half <= 0.0:
 		if who:
 			Look.dot(self, at + Vector2.from_angle(a) * (r + 14.0), 5.0, Look.of_player(who))
 		return
-	draw_arc(at, r, a - half, a + half, 48, Color(Look.SHIELD, 0.22), 26.0, true)
-	draw_arc(at, r, a - half, a + half, 48, Look.SHIELD, 9.0, true)
-	draw_arc(at, r + 2.0, a - half, a + half, 48, Color.WHITE, 2.5, true)
+	for side: float in flight.shield_sides():
+		draw_arc(at, r, side - half, side + half, 48, Color(Look.SHIELD, 0.22), 26.0, true)
+		draw_arc(at, r, side - half, side + half, 48, Look.SHIELD, 9.0, true)
+		draw_arc(at, r + 2.0, side - half, side + half, 48, Color.WHITE, 2.5, true)
 	if who:
 		Look.dot(self, at + Vector2.from_angle(a) * (r + 14.0), 5.0, Look.of_player(who))

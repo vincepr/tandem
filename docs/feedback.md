@@ -14,6 +14,14 @@ Stand: Version 0.5, ab 25.12.2026
 
 ## Erledigt
 
+Nach Version 0.5 (nur PC, die App bleibt gleich):
+
+- Kontrollstation statt Schildstation: ein Stick dreht Schild und alle freien Geschütze in der Richtung, die Arbeitstaste feuert. 10 Sekunden, dann 30 Sekunden Pause,
+  für jeden einzeln. Wer früher geht, pausiert kürzer. Der Burst ist weg.
+- Die Nova (Kern und Hebel) ist weg.
+- Schiffe mit Identität: Wren schnell, Anvil langsam mit Hülle, die sich selbst repariert, Lantern mit doppelt so starkem Schild vorne und hinten.
+- Rammen geht durch das Schild, auch bei Asteroiden. Neuer seltener Gegner, der nur rammt. Bosse rammen weiterhin.
+
 Version 0.5:
 
 - Das Schild wird mit jedem Treffer kleiner, bis es weg ist. Der Burst kostet auch etwas.

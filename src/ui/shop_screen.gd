@@ -43,7 +43,7 @@ func _offer(view: Dictionary, i: int) -> Control:
 	r.add_child(words)
 	words.add_child(Look.label({"repair": "Mend the hull by 6", "plate": "A hull plate for the workshop"}[offer.id] if plain else Items.get_item(offer.id).name + ("  (%s weapon, power %d)" % [Items.WEAPONS[offer.id].size, Items.WEAPONS[offer.id].power] if Items.is_weapon(offer.id) else "  (module, power %d)" % Items.get_item(offer.id).power),
 		20, Look.TEXT if not b.disabled else grey, Look.bold))
-	words.add_child(Look.label({"repair": "Now, as often as you can pay.", "plate": "Mends 3 when somebody finds the time in a flight."}[offer.id] if plain else Items.get_item(offer.id).line, 16, Look.DIM if not b.disabled else grey))
+	words.add_child(Look.label({"repair": "Now, as often as you can pay.", "plate": "Mends %d when somebody finds the time in a flight." % Flight.PATCH_HULL}[offer.id] if plain else Items.get_item(offer.id).line, 16, Look.DIM if not b.disabled else grey))
 	r.add_child(stretch())
 	for n: int in view.shop.marks.get(i, []):
 		var t := tag(n)
