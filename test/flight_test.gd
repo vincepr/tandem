@@ -266,6 +266,34 @@ func test_a_broken_station_throws_you_off_until_it_is_mended() -> void:
 	assert_str(f.crew[1].seat).is_equal("")
 
 
+func test_a_mended_gun_is_safe_for_a_moment_and_fires_alone() -> void:
+	var f := _flight()
+	_at(f, 1, "w0")
+	f._break("w0")
+	f.hands[1].main = true
+	_wait(f, Flight.REPAIR + 0.1)
+	f.hands[1].main = false
+	assert_float(f.stations.w0.fresh).is_greater(4.5)
+	f.spawn("nest", f.gun_at("w0") + Vector2.from_angle(f.guns.w0.face) * 250.0).merge({"asleep": false}, true)
+	var fired := [0, 0]
+	f.ship.hull = 1000
+	for i in 600:
+		var early := f.time < Flight.REPAIR + 0.1 + Flight.FRESH
+		f._grace = 0.0
+		f._calm = 0.0 if early else 99.0
+		if early:
+			f.hurt(2, f.gun_at("w0"), "test")
+			assert_float(f.stations.w0.broken).is_equal(0.0)
+		f.foes = f.foes.filter(func(o: Dictionary) -> bool: return o.kind == "nest")
+		f.foes[0].hp = 50.0
+		var before: float = f.guns.w0.wait
+		f.tick(DT)
+		if f.guns.w0.wait > before:
+			fired[0 if early else 1] += 1
+	assert_int(fired[0]).is_greater(8)
+	assert_int(fired[1]).is_less(2)
+
+
 func test_enough_damage_breaks_something_but_never_everything() -> void:
 	var f := _flight()
 	f.ship.hull = 1000

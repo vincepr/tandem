@@ -11,7 +11,7 @@ const PAGE := [
 	["battery", "Battery", "Every hit makes the shield smaller. Charge it here: hold and let go of the work button to keep the needle in the band. It is back a few seconds later."],
 	["lock", "Airlock", "Go out on the line, touch a pod and bring it to the hatch. Mind your air. A small shot stuns you, a big one sends you home."],
 	["chip", "Leaving", "A station you leave goes on by itself for a while, slowly: as long as you sat there, ten seconds at most. Alone, the shield always does."],
-	["repair", "Repairs", "Hold the work button at a broken station; let go in the bright part to be faster. The workshop turns plates into hull."],
+	["repair", "Repairs", "Hold the work button at a broken station; let go in the bright part to be faster. A mended gun is safe for five seconds and fires alone. The workshop turns plates into hull."],
 ]
 
 

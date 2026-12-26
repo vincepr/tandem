@@ -27,6 +27,7 @@ const SWEET := 0.2               ## Width of the bright part, as a share of the 
 const SWEET_GAIN := 1.0          ## Seconds of work saved by a hit.
 const STURDY := ["patch", "battery", "lock"]    ## Stations that never break.
 const REPAIR := 3.0              ## Seconds one person needs to mend a station.
+const FRESH := 5.0               ## Seconds a mended gun cannot break and fires by itself, at full speed, unless somebody sits down.
 const PATCH := 1.7               ## Seconds for one plate at the workshop.
 const PATCH_HULL := 4
 const SEAT_WAIT := 1.0           ## Seconds after sitting down or getting up before the next change.
@@ -65,7 +66,7 @@ var thrust := Vector2.ZERO
 var ring := 0.0                  ## Radius of the shield.
 var crew: Dictionary = {}        ## n -> {pos, seat, seat_wait, denied (counts down after a press that came too early), sat (seconds at the station), work, face, walked, needle, sweet (start of the bright part, -1 = not repairing), and those of `Eva`}
 var hands: Dictionary = {}       ## n -> {stick, main}
-var stations: Dictionary = {}    ## name -> {broken (work left, 0 = fine), auto (seconds left), by}
+var stations: Dictionary = {}    ## name -> {broken (work left, 0 = fine), auto (seconds left), fresh (seconds left, guns only), by}
 var guns: Dictionary = {}        ## name -> {id, at, angle, face, arc, wait, charge, rest (until its special is ready), boost (seconds its special goes on)}
 var shield := {"angle": 0.0, "arc": 1.0, "power": 1.0, "boost": 0.0, "wait": 0.0}
 var dash := {"left": 0.0, "wait": 0.0, "way": Vector2.RIGHT}
@@ -110,7 +111,7 @@ func _init(own_ship: Dictionary, sector_id: String, players: Array, rng_seed: in
 	for t: Vector2 in _tiles:
 		ring = maxf(ring, (t.abs() + Vector2(TILE, TILE) * 0.5).length() + TILE * 0.6)
 	for station: String in lay.stations:
-		stations[station] = {"broken": 0.0, "auto": 0.0, "by": 0}
+		stations[station] = {"broken": 0.0, "auto": 0.0, "fresh": 0.0, "by": 0}
 	for i in data.mounts.size():
 		var slot := "w%d" % i
 		var mount: Dictionary = data.mounts[i]
@@ -429,6 +430,8 @@ func cell_wait() -> float:
 
 func _mended(station: String) -> void:
 	stations[station].broken = 0.0
+	if guns.has(station) and guns[station].id:
+		stations[station].fresh = FRESH
 	note("fixed", tile_to_world(ShipLayout.centre(lay.stations[station])))
 
 
@@ -442,6 +445,7 @@ func _stations(dt: float) -> void:
 			ship.hull += 1
 	for station: String in stations:
 		var s: Dictionary = stations[station]
+		s.fresh = maxf(0.0, s.fresh - dt)
 		if s.auto > 0.0:
 			s.auto -= dt
 			if s.auto <= 0.0:
@@ -563,6 +567,9 @@ func hurt(dmg: float, at: Vector2, by: String) -> void:
 		var whole := lay.stations.keys().filter(func(s: String) -> bool: return stations[s].broken <= 0.0 and s not in STURDY)
 		if whole.size() <= _breakable().size() - 2:
 			return                  # Two broken at once are enough.
+		whole = whole.filter(func(s: String) -> bool: return stations[s].fresh <= 0.0)
+		if whole.is_empty():
+			return
 		whole.sort_custom(func(a: String, b: String) -> bool: return from.distance_to(ShipLayout.centre(lay.stations[a])) < from.distance_to(ShipLayout.centre(lay.stations[b])))
 		_break(whole[0])
 
@@ -607,12 +614,12 @@ func _gun(slot: String, gun: Dictionary, dt: float) -> void:
 		if stick.length() > 0.3:
 			_turn_gun(gun, _clamp_gun(gun, stick.angle()), dt)
 		fire = hands[n].main or gun.boost > 0.0
-	elif stations[slot].auto > 0.0 or gun.boost > 0.0:
+	elif stations[slot].auto > 0.0 or stations[slot].fresh > 0.0 or gun.boost > 0.0:
 		var advice := gun_advice(slot)
 		if advice.has("angle"):
 			_turn_gun(gun, advice.angle, dt)
 			fire = absf(angle_difference(gun.angle, advice.angle)) < 0.12
-		own = auto_pace()
+		own = 1.0 if stations[slot].fresh > 0.0 else auto_pace()
 	var weapon: Dictionary = Items.WEAPONS[gun.id]
 	var spread := 0.02
 	if gun.boost > 0.0:

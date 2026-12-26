@@ -365,6 +365,12 @@ func _gun(slot: String) -> void:
 	draw_line(at, at + way * (34.0 - kick), Look.INK, thick + 5.0)
 	draw_line(at, at + way * (32.0 - kick), tone, thick)
 	Look.dot(self, at, 9.0, tone.darkened(0.25))
+	var fresh: float = flight.stations[slot].fresh
+	if fresh > 0.0:
+		# Just mended: nothing can break it. The ring runs out, and blinks in the last second.
+		Look.dot(self, at, 27.0, Color(Look.SHIELD, 0.2))
+		if fresh > 1.0 or fmod(_now, 0.3) < 0.18:
+			draw_arc(at, 27.0, -PI / 2, -PI / 2 + TAU * fresh / Flight.FRESH, 32, Look.SHIELD, 4.0, true)
 	if gun.boost > 0.0:
 		var full: float = 1.0 - gun.boost / Items.WEAPONS[gun.id].special.time
 		Look.dot(self, at + way * 36.0, 10.0 + 22.0 * full, Color(Look.AMBER, 0.35))

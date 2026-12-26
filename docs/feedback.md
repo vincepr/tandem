@@ -23,6 +23,10 @@ Version 0.6 (die App hat eine dritte Taste für die Spezialfähigkeiten; mit 0.5
 - Beim Händler und bei den Slots steht zu jedem Item, was es kann, mit Zahlen.
 - Allein dreht sich das Schild langsam von selbst.
 
+Nach Version 0.6 (nur PC, die App bleibt gleich):
+
+- Eine reparierte Waffe ist 5 Sekunden unverwundbar und schießt so lange von selbst mit vollem Tempo, wenn niemand dransitzt.
+
 Davor, nach Version 0.5:
 
 - (Wieder verworfen.) Kontrollstation statt Schildstation: ein Stick dreht Schild und alle freien Geschütze in der Richtung, die Arbeitstaste feuert. 10 Sekunden, dann 30 Sekunden Pause,
