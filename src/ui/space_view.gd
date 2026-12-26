@@ -345,7 +345,7 @@ func _gun(slot: String) -> void:
 	if gun.id == "":
 		return
 	var way := Vector2.from_angle(gun.angle)
-	var who := flight.gunner(slot)
+	var who := flight.at_station(slot)
 	var tone := Color("aab6d8")
 	if who:
 		tone = Look.of_player(who)
@@ -365,6 +365,10 @@ func _gun(slot: String) -> void:
 	draw_line(at, at + way * (34.0 - kick), Look.INK, thick + 5.0)
 	draw_line(at, at + way * (32.0 - kick), tone, thick)
 	Look.dot(self, at, 9.0, tone.darkened(0.25))
+	if gun.boost > 0.0:
+		var full: float = 1.0 - gun.boost / Items.WEAPONS[gun.id].special.time
+		Look.dot(self, at + way * 36.0, 10.0 + 22.0 * full, Color(Look.AMBER, 0.35))
+		draw_arc(at, 20.0, 0, TAU, 24, Look.AMBER, 3.0, true)
 	if gun.charge > 0.0:
 		Look.dot(self, at + way * 38.0, 4.0 + 12.0 * gun.charge, Color(Look.AMBER, 0.5))
 		Look.dot(self, at + way * 38.0, 2.0 + 7.0 * gun.charge, Color.WHITE)
@@ -410,14 +414,17 @@ func _outside(n: int, c: Dictionary) -> void:
 func _shield() -> void:
 	var r := flight.ring
 	var at := flight.pos
-	if flight.stations.control.broken > 0.0:
+	if flight.stations.shield.broken > 0.0:
 		for i in 12:
 			if fmod(_now * 3.0 + i * 0.37, 1.0) < 0.12:
 				draw_arc(at, r, i * TAU / 12.0, i * TAU / 12.0 + 0.3, 6, Color(Look.RED, 0.6), 3.0, true)
 		return
 	draw_arc(at, r, 0, TAU, 72, Color(Look.SHIELD, 0.13), 2.0, true)
 	var half: float = flight.shield_wide() * 0.5
-	var who := flight.at_station("control")
+	if flight.shield.boost > 0.0:
+		half = PI
+		Look.dot(self, at, r, Color(Look.SHIELD, 0.13 if flight.shield.boost > 0.6 or fmod(_now, 0.2) < 0.1 else 0.04))
+	var who := flight.at_station("shield")
 	var a: float = flight.shield.angle
 	if flight.cell.coming > 0.0:
 		# It grows back in the background.

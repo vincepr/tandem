@@ -36,14 +36,13 @@ const ICONS := {
 	"scanner": [["o", 0, 0, 0.7], ["l", 0, 0, 0.5, -0.5], ["c", -0.25, 0.25, 0.13]],
 	"patch": [["p", -0.65, -0.65, 0.65, -0.65, 0.65, 0.65, -0.65, 0.65]],
 	"helm": [["o", 0, 0, 0.62], ["l", 0, -0.9, 0, 0.9], ["l", -0.9, 0, 0.9, 0]],
-	"clock": [["o", 0, 0, 0.75], ["l", 0, -0.45, 0, 0, 0.32, 0.2]],
 	"hands": [["l", -0.6, 0.7, 0.6, 0.7], ["l", -0.1, 0.7, 0.35, -0.35], ["c", 0.42, -0.5, 0.27]],
-	"control": [["l", 0, -0.9, 0.75, -0.55, 0.62, 0.35, 0, 0.95, -0.62, 0.35, -0.75, -0.55, 0, -0.9], ["l", 0, -0.5, 0, 0.5], ["l", -0.42, 0, 0.42, 0], ["c", 0, 0, 0.17]],
 	"shield": [["l", 0, -0.8, 0.65, -0.5, 0.55, 0.3, 0, 0.85, -0.55, 0.3, -0.65, -0.5, 0, -0.8]],
 	"battery": [["l", -0.75, -0.4, 0.6, -0.4, 0.6, 0.4, -0.75, 0.4, -0.75, -0.4], ["p", 0.6, -0.18, 0.88, -0.18, 0.88, 0.18, 0.6, 0.18], ["p", 0.1, -0.3, -0.4, 0.06, -0.05, 0.06, -0.2, 0.3, 0.28, -0.06, -0.05, -0.06]],
 	"lock": [["o", 0, 0, 0.75], ["l", -0.35, 0, 0.35, 0], ["l", 0.08, -0.3, 0.4, 0, 0.08, 0.3]],
 	"bay": [["l", -0.75, -0.4, -0.75, -0.75, 0.75, -0.75, 0.75, -0.4], ["l", -0.75, 0.4, -0.75, 0.75, 0.75, 0.75, 0.75, 0.4], ["l", -0.35, 0, 0.35, 0], ["l", 0, -0.35, 0, 0.35]],
 	"gun": [["o", -0.25, 0, 0.42], ["l", 0.15, 0, 0.95, 0], ["l", 0.7, -0.22, 0.7, 0.22]],
+	"special": [["p", 0.15, -0.95, -0.6, 0.15, -0.05, 0.15, -0.2, 0.95, 0.6, -0.2, 0.05, -0.2]],
 	"empty": [["l", -0.4, -0.4, 0.4, 0.4], ["l", 0.4, -0.4, -0.4, 0.4]],
 	"repair": [["l", -0.7, 0.7, 0.2, -0.2], ["o", 0.42, -0.42, 0.34]],
 	"fight": [["l", -0.7, -0.7, 0.7, 0.7], ["l", 0.7, -0.7, -0.7, 0.7], ["l", -0.75, 0.35, -0.35, 0.75], ["l", 0.75, 0.35, 0.35, 0.75]],
@@ -129,7 +128,7 @@ static func theme() -> Theme:
 	t.set_stylebox("normal", "Button", flat(PANEL_UP, Color("46527e"), 2, 10, 18))
 	t.set_stylebox("hover", "Button", flat(PANEL_UP.lightened(0.07), Color("6a78ac"), 2, 10, 18))
 	t.set_stylebox("pressed", "Button", flat(PANEL_UP.darkened(0.2), AMBER, 2, 10, 18))
-	t.set_stylebox("disabled", "Button", flat(PANEL, Color("2b3352"), 2, 10, 18))
+	t.set_stylebox("disabled", "Button", shut())
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	t.set_color("font_color", "Button", TEXT)
 	t.set_color("font_disabled_color", "Button", Color("5d6888"))
@@ -160,6 +159,11 @@ static func label(text: String, size := 20, color := TEXT, font: Font = null, wr
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
+
+
+## What a button looks like that cannot be pressed.
+static func shut() -> StyleBoxFlat:
+	return flat(PANEL, Color("2b3352"), 2, 10, 18)
 
 
 ## A button that answers when it is touched, not when it is let go: the screens are rebuilt while a vote runs.

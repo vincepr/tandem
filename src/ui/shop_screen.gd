@@ -15,7 +15,7 @@ func show_view(view: Dictionary) -> void:
 
 
 func build(view: Dictionary) -> void:
-	var c := column(12)
+	var c := column(8)
 	body.add_child(c)
 	c.add_child(Look.label("Trader", 34, Look.TEXT, Look.bold))
 	c.add_child(VoteScreen._purse(view))
@@ -43,7 +43,10 @@ func build(view: Dictionary) -> void:
 	var foot := row()
 	c.add_child(foot)
 	foot.add_child(Look.button("Slots and hold", func() -> void: add_child(FitPanel.new())))
-	foot.add_child(stretch())
+	var info := InfoBox.new()
+	info.size_flags_horizontal = SIZE_EXPAND_FILL
+	info.custom_minimum_size.y = 116
+	foot.add_child(info)
 	foot.add_child(go_on(view, "Fly on"))
 
 
@@ -72,8 +75,10 @@ func _sale(view: Dictionary, item: String) -> Control:
 
 func _line(icon: String, title: String, text: String, price: String, marks: Array, shut: bool, pressed: Callable) -> Button:
 	var b := Look.button("", pressed)
-	b.custom_minimum_size.y = 64 if text else 50
-	b.disabled = shut
+	InfoBox.about(b, icon)
+	b.custom_minimum_size.y = 62 if text else 50
+	if shut:
+		InfoBox.shut(b, icon)
 	var r := row(14)
 	r.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 10)
 	b.add_child(r)

@@ -1,5 +1,5 @@
 class_name PadScreen extends Control
-## The phone as a controller: a stick that appears under the left thumb, a big and a smaller button on the right.
+## The phone as a controller: a stick that appears under the left thumb, a big button and two smaller ones on the right.
 ## Finds the PC by itself. During a vote it shows the options, and the hint that only this player gets.
 ## Reads touches itself, because several fingers at once are normal here.
 
@@ -106,6 +106,7 @@ func _buttons() -> Dictionary:
 	if Game.pad.has("options"):
 		return {}
 	return {"main": [Vector2(right - 130, size.y - 160), 118.0], "back": [Vector2(right - 300, size.y - 330), 92.0],
+		"special": [Vector2(right - 90, size.y - 395), 82.0],
 		"menu": [Vector2(right - 40, 56), 34.0]}
 
 
@@ -193,13 +194,13 @@ func _draw() -> void:
 	draw_circle(knob, 47.0, tone)
 	if pad.has("options"):
 		return
-	var p: Dictionary = pad.get("prompts", {"title": "", "main": "Choose", "back": "Back" if pad.phase == "lobby" else "", "p": 1.0, "back_p": 1.0, "bad": false})
+	var p: Dictionary = pad.get("prompts", {"title": "", "main": "Choose", "back": "Back" if pad.phase == "lobby" else "", "p": 1.0, "back_p": 1.0, "special": "", "special_p": 1.0, "bad": false})
 	for id: String in _buttons():
 		var b: Array = _buttons()[id]
 		if id == "menu":
 			_round(b, "II", 1.0, false, Look.DIM, _down.has(id))
 		else:
-			var part: float = p.p if id == "main" else p.back_p
+			var part: float = p.p if id == "main" else p[id + "_p"]
 			_round(b, p[id], part, p[id] != "" and (id == "main" or part >= 1.0), tone if not p.bad or id == "back" else Look.RED, _down.has(id))
 	var mid := size.x * 0.5
 	Look.write(self, "Paused" if pad.wait else p.title, Vector2(mid, 44), 28, Look.RED if p.bad else Look.TEXT)

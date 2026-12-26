@@ -1,7 +1,7 @@
 class_name FlightBot extends RefCounted
 ## Plays one crew member through the same hands a person has. For tests, for `tools/duel.gd`, and to watch.
 ##
-## `skill` 0..1: how soon it reacts and how well it aims. Both take their turns at the control station whenever something is awake; in between the first bot flies, and the second one mends, charges, fetches and shoots.
+## `skill` 0..1: how soon it reacts and how well it aims. The first bot likes the helm, the second one guns and shield.
 
 var n := 1
 var skill := 0.7
@@ -60,10 +60,6 @@ func _pick(f: Flight) -> String:
 		if n == f.crew.keys().max():
 			return "patch"
 	var awake := f.foes.filter(func(o: Dictionary) -> bool: return not o.asleep and o.pos.distance_to(f.pos) < 700.0).size()
-	# A shift at the control station, as soon as one is rested and somebody or something else flies.
-	if awake > 0 and f.stations.control.broken <= 0.0 and (mine == "control" or (taken != "control" and f.crew[n].rest <= 0.0)):
-		if mine == "control" or not (n == 1 and not f.solo and other.rest <= 0.0 and other.out == "" and other.down <= 0.0):
-			return "control"
 	# Charge in time, sooner if it is quiet.
 	if (n == 2 or f.solo) and f.cell.coming <= 0.0 and (f.shield.power < 0.35 or (mine == "battery" and f.shield.power < 1.0) or (awake == 0 and f.shield.power < 0.7)):
 		return "battery"
@@ -72,18 +68,27 @@ func _pick(f: Flight) -> String:
 	if n == 1 and not f.solo:
 		return "helm"
 	# Alone, or the second one: whatever is needed most.
+	var threat := not is_nan(f.guard_advice())
+	var guarded: bool = taken == "shield" or f.stations.shield.auto > 0.0 or f.solo
 	var best := ""
 	var least := INF
 	for slot: String in f.guns:
 		var advice := f.gun_advice(slot)
-		if advice.has("far") and taken != slot and f.stations[slot].auto <= 0.0 and advice.far - (120.0 if mine == slot else 0.0) < least:
-			least = advice.far - (120.0 if mine == slot else 0.0)
+		if not advice.has("far") or taken == slot or f.stations[slot].auto > 0.0:
+			continue
+		# A gun whose special is ready is worth the walk, and slow shells rarely meet what is far away.
+		var speed: float = Items.WEAPONS[f.guns[slot].id].speed
+		var worth: float = advice.far * (clampf(900.0 / speed, 1.0, 2.2) if speed > 0.0 else 1.0) - (120.0 if mine == slot else 0.0) - (200.0 if f.guns[slot].rest <= 0.0 else 0.0)
+		if worth < least:
+			least = worth
 			best = slot
 	if f.solo and f.stations.helm.auto <= 0.0 and (best == "" or f.stage == "gate"):
 		return "helm"
+	if threat and not guarded and f.shots.size() > (3 if best else 0) and f.stations.shield.broken <= 0.0:
+		return "shield"
 	if best:
 		return best
-	return "helm" if taken == "control" else "w0"
+	return mine if mine else "shield"
 
 
 ## A pod that can be fetched from here, {} if there is none.
@@ -135,22 +140,19 @@ func _work(f: Flight, seat: String, hand: Dictionary) -> void:
 					hand.main = not _pressed
 		"battery":
 			hand.main = f.cell.needle < f.cell.band
-		"control":
+		"shield":
 			var want := f.guard_advice()
-			var least := INF
-			hand.main = false
-			for slot: String in f.guns:
-				var advice := f.gun_advice(slot)
-				if advice.has("far") and f.stations[slot].broken <= 0.0:
-					hand.main = true
-					if is_nan(want) or least < INF:
-						if advice.far < least:
-							least = advice.far
-							want = advice.angle
 			if not is_nan(want):
-				hand.stick = Vector2.from_angle(want + _wobble * 0.4)
+				hand.stick = Vector2.from_angle(want + _wobble)
+			var near := f.shots.filter(func(s: Dictionary) -> bool: return not s.ours and s.pos.distance_to(f.pos) < f.ring + 90.0).size()
+			for foe: Dictionary in f.foes:
+				if foe.do == "charge" and foe.pos.distance_to(f.pos) < f.ring + 200.0:
+					near += 9
+			hand.main = near > 6 and not _pressed
 		_:
 			var advice := f.gun_advice(seat)
 			if advice.has("angle"):
 				hand.stick = Vector2.from_angle(advice.angle + _wobble * 0.4)
 				hand.main = absf(angle_difference(f.guns[seat].angle, advice.angle)) < 0.3
+				if hand.main and f.guns[seat].rest <= 0.0 and advice.far < 420.0 and _rng.randf() < 0.05 * skill:
+					f.press(n, "special")

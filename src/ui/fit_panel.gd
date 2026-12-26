@@ -1,6 +1,8 @@
 class_name FitPanel extends ColorRect
 ## What sits in which slot. Lies over the map and the trader; both can have it open and see each other's changes.
-## Tap a slot, then something from the hold that fits.
+## Tap a slot, then something from the hold that fits. Below the hold it says what the thing under the frame can do.
+
+const MOST := 5                  ## Kinds of items that fit above the description.
 
 var _slot := ""
 
@@ -46,20 +48,24 @@ func refresh() -> void:
 		left.add_child(_slot_button("w%d" % i, "%s, %s mount" % [lay.room_name(lay.room(lay.stations["w%d" % i])), data.mounts[i].size], view))
 	for i in data.aux:
 		left.add_child(_slot_button("a%d" % i, "Bay %d" % (i + 1), view))
-	var right := Page.column(8)
+	var right := Page.column(5)
 	right.size_flags_horizontal = SIZE_EXPAND_FILL
 	halves.add_child(right)
-	right.add_child(Look.label("In the hold" if _slot == "" else "What goes in there?", 18, Look.DIM))
+	# What fits comes first, there is only room for a few.
+	var kinds := []
+	for fitting in [true, false]:
+		for item: String in view.cargo:
+			if not kinds.has(item) and (_slot == "" or Items.fits(data, _slot, item)) == fitting:
+				kinds.append(item)
+	right.add_child(Look.label(("In the hold" if _slot == "" else "What goes in there?") + ("  (and %d more)" % (kinds.size() - MOST) if kinds.size() > MOST else ""), 18, Look.DIM))
 	if view.cargo.is_empty():
 		right.add_child(Look.label("Nothing. The trader sells parts, and wrecks hold some.", 18, Look.DIM, null, true))
-	var shown := {}
-	for item: String in view.cargo:
-		if shown.has(item) or shown.size() >= 6:
-			continue
-		shown[item] = true
+	for item: String in kinds.slice(0, MOST):
 		right.add_child(_item_button(item, view, data))
 	if _slot != "" and view.ship.fit.has(_slot):
 		right.add_child(Look.button("Take it out", func() -> void: _put(""), 18))
+	right.add_child(Page.stretch())
+	right.add_child(InfoBox.new())
 
 
 func _put(item: String) -> void:
@@ -73,7 +79,6 @@ func _slot_button(slot: String, title: String, view: Dictionary) -> Button:
 	var b := _wide(item, Items.get_item(item).name if item else "Empty", "%s%s" % [title, ", power %d" % Items.get_item(item).power if item else ""], func() -> void:
 		_slot = slot if _slot != slot else ""
 		refresh())
-	b.custom_minimum_size.y = 58
 	if _slot == slot:
 		b.add_theme_stylebox_override("normal", Look.flat(Look.PANEL_UP, Look.AMBER, 3, 10, 18))
 	return b
@@ -91,14 +96,16 @@ func _item_button(item: String, view: Dictionary, data: Dictionary) -> Button:
 			why = "too little power"
 	var kind: String = "%s weapon" % info.size if Items.is_weapon(item) else "module"
 	var b := _wide(item, info.name, "%s, power %d%s" % [kind, info.power, ": " + why if why else ""], func() -> void: _put(item))
-	b.disabled = _slot == "" or why != ""
+	if _slot == "" or why:
+		InfoBox.shut(b, item)
 	b.tooltip_text = info.line
 	return b
 
 
 func _wide(item: String, title: String, line: String, pressed: Callable) -> Button:
 	var b := Look.button("", pressed)
-	b.custom_minimum_size.y = 66
+	InfoBox.about(b, item)
+	b.custom_minimum_size.y = 58
 	var r := Page.row(12)
 	r.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 8)
 	b.add_child(r)

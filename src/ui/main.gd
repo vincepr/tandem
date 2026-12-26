@@ -13,6 +13,8 @@ var _back: ColorRect
 var _asking := false
 var _shut_until := 0                 ## Presses before that moment (ms) do not count: the dialog came up under a thumb that was firing.
 var _at: Dictionary = {1: 0, 2: 0}   ## The button under each player's frame, counted from the top.
+var _moved := 1                  ## Whose frame moved last.
+var _mouse := false
 var _frame := Control.new()          ## Draws the frames.
 var _bots: Array = []
 
@@ -145,6 +147,8 @@ func _press(n: int, what: String) -> void:
 	match what:
 		"up", "down", "left", "right":
 			_at[n] = _next(all, _at[n], Hands.WAYS[what])
+			_moved = n
+			_mouse = false
 		"main" when Time.get_ticks_msec() > _shut_until:
 			(all[_at[n]] as Button).pressed.emit()
 
@@ -186,10 +190,27 @@ func _process(_dt: float) -> void:
 	_frame.queue_redraw()
 
 
+## What somebody looks at: under the mouse if that moved last, otherwise under the frame that moved last.
+func _look(all: Array) -> void:
+	var there: Button = null
+	for b: Button in all:
+		if _mouse and b.is_hovered():
+			there = b
+	if there == null and not _mouse and not all.is_empty():
+		# The frame that moved last, or the other one if that is not on an item.
+		for n: int in [3 - _moved, _moved]:
+			var b: Button = all[clampi(_at[n], 0, all.size() - 1)]
+			if n in Game.aboard() and (there == null or b.has_meta("item")):
+				there = b
+	if there or all.is_empty():
+		InfoBox.item = there.get_meta("item", "") if there else ""
+
+
 func _draw_frames() -> void:
 	if _kind == "flight" and not _asking and Game.lost.is_empty():
 		return
 	var all := _buttons()
+	_look(all)
 	if all.is_empty():
 		return
 	for n: int in Game.aboard():
@@ -230,6 +251,11 @@ func _notification(what: int) -> void:
 			get_tree().quit()
 		else:
 			_ask_leave()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_mouse = true
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

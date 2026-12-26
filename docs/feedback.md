@@ -4,7 +4,7 @@ Hier wird erst alles gesammelt. Umgesetzt wird es, wenn Vince sagt, dass die Sam
 
 ## Offen
 
-Stand: Version 0.5, ab 25.12.2026
+Stand: Version 0.6, ab 26.12.2026
 
 (noch nichts)
 
@@ -14,9 +14,18 @@ Stand: Version 0.5, ab 25.12.2026
 
 ## Erledigt
 
-Nach Version 0.5 (nur PC, die App bleibt gleich):
+Version 0.6 (die App hat eine dritte Taste für die Spezialfähigkeiten; mit 0.5 kann man weiter mitspielen, nur ohne sie):
 
-- Kontrollstation statt Schildstation: ein Stick dreht Schild und alle freien Geschütze in der Richtung, die Arbeitstaste feuert. 10 Sekunden, dann 30 Sekunden Pause,
+- Kontrollstation wieder weg. Schild und Geschütze sind getrennt, die Schildstation hat einen Boost: 3 Sekunden rundum, hält alles auf, 15 Sekunden Pause.
+- Kleine Gegner zerschellen am Schild und an der Hülle, auch wenn man sie selbst rammt. Asteroiden, Rammer und Bosse kommen weiter durch, außer beim Boost.
+- Fast alle Geschütze schießen rundum.
+- Jede Waffe hat eine Spezialfähigkeit mit eigener Pause (30 bis 110 Sekunden). Ein weißer Punkt an der Station zeigt, wo sie bereit ist.
+- Beim Händler und bei den Slots steht zu jedem Item, was es kann, mit Zahlen.
+- Allein dreht sich das Schild langsam von selbst.
+
+Davor, nach Version 0.5:
+
+- (Wieder verworfen.) Kontrollstation statt Schildstation: ein Stick dreht Schild und alle freien Geschütze in der Richtung, die Arbeitstaste feuert. 10 Sekunden, dann 30 Sekunden Pause,
   für jeden einzeln. Wer früher geht, pausiert kürzer. Der Burst ist weg.
 - Die Nova (Kern und Hebel) ist weg.
 - Schiffe mit Identität: Wren schnell, Anvil langsam mit Hülle, die sich selbst repariert, Lantern mit doppelt so starkem Schild vorne und hinten.

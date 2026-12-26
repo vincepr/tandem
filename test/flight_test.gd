@@ -52,8 +52,8 @@ func test_the_helm_steers_only_while_somebody_sits_there() -> void:
 
 func test_a_station_has_room_for_one() -> void:
 	var f := _flight()
-	_sit(f, 1, "control")
-	_at(f, 2, "control")
+	_sit(f, 1, "shield")
+	_at(f, 2, "shield")
 	f.press(2, "back")
 	assert_str(f.crew[2].seat).is_equal("")
 
@@ -68,81 +68,110 @@ func test_the_shield_stops_shots_on_its_side_only() -> void:
 		assert_array(f.shots).is_empty()
 
 
-func test_one_stick_turns_the_shield_and_the_free_guns() -> void:
+func test_alone_the_shield_turns_by_itself() -> void:
+	for players: Array in [[1], [1, 2]]:
+		var f := _flight("yard", players)
+		f.shield.angle = 0.0
+		for i in 60:
+			if i % 10 == 0:
+				f.shots.clear()
+				f.shoot({"kind": "gunner"}, f.pos + Vector2(0, 400), -PI / 2, 300.0)
+			f.tick(DT)
+		assert_bool(f.shield.angle > 0.4).is_equal(players.size() == 1)
+
+
+func test_a_boost_closes_the_ring_costs_nothing_and_has_to_come_back() -> void:
 	var f := _flight()
-	_sit(f, 1, "w1")
-	_sit(f, 2, "control")
-	var there: float = f.guns.w1.angle
-	f.hands[2] = {"stick": Vector2.UP, "main": true}
+	_sit(f, 2, "shield")
+	f.hands[2].stick = Vector2.UP
 	_wait(f, 1.0)
 	assert_float(angle_difference(f.shield.angle, -PI / 2)).is_equal_approx(0.0, 0.01)
-	assert_float(angle_difference(f.guns.w0.angle, -PI / 2)).is_equal_approx(0.0, 0.01)
-	assert_bool(f.shots.all(func(s: Dictionary) -> bool: return s.gun == "pulse")).override_failure_message("the lower gun looks the other way").is_true()
-	assert_int(f.shots.size()).is_greater(3)
-	f.hands[2].stick = Vector2.DOWN
-	_wait(f, 1.2)
-	assert_float(f.guns.w1.angle).override_failure_message("somebody sits there").is_equal(there)
-	assert_int(f.gunner("w1")).is_equal(1)
-	f.press(1, "back")
-	_wait(f, 1.0)
-	assert_int(f.gunner("w1")).is_equal(2)
-	assert_bool(f.shots.any(func(s: Dictionary) -> bool: return s.gun == "breaker")).is_true()
-	f._break("w1")
-	assert_int(f.gunner("w1")).override_failure_message("broken").is_equal(0)
+	assert_bool(f.covered(PI / 2)).is_false()
+	f.press(2, "main")
+	assert_bool(f.covered(PI / 2)).is_true()
+	f.wear(5.0)
+	assert_float(f.shield.power).is_equal(1.0)
+	_wait(f, Flight.BOOST.time + 0.1)
+	assert_bool(f.covered(PI / 2)).is_false()
+	f.press(2, "main")
+	assert_bool(f.covered(PI / 2)).override_failure_message("too early").is_false()
+	_wait(f, Flight.BOOST.wait - Flight.BOOST.time)
+	f.press(2, "main")
+	assert_bool(f.covered(PI / 2)).is_true()
+	f.shield.boost = 0.0
+	f.shield.wait = 0.0
+	f.shield.power = 0.0
+	f.press(2, "main")
+	assert_bool(f.covered(PI / 2)).override_failure_message("a boost out of nothing").is_false()
 
 
-func test_a_shift_ends_after_ten_seconds_and_then_only_the_other_one_can_go() -> void:
+func test_small_foes_break_on_the_shield_and_on_the_hull() -> void:
+	for shielded: bool in [true, false]:
+		for kind: String in ["mite", "gunner", "lancer"]:
+			var f := _flight()
+			f.shield.angle = 0.0 if shielded else PI
+			var foe := f.spawn(kind, Vector2(f.ring + 60.0, 0))
+			foe.vel = Vector2(-400, 0)
+			foe.ion = 5.0
+			_wait(f, 1.5)
+			assert_bool(f.foes.has(foe)).override_failure_message("%s, shield %s" % [kind, shielded]).is_false()
+			assert_bool(f.ship.hull < 30).override_failure_message("%s, shield %s" % [kind, shielded]).is_equal(not shielded)
+			assert_bool(f.shield.power < 1.0).is_equal(shielded)
+
+
+func test_a_dash_goes_through_small_foes_unharmed() -> void:
 	var f := _flight()
-	_sit(f, 2, "control")
-	_wait(f, Flight.CONTROL.time - 0.2)
-	assert_str(f.crew[2].seat).is_equal("control")
+	f.shield.angle = PI
+	var foe := f.spawn("nest", Vector2(260, 0))
+	_sit(f, 1, "helm")
+	f.hands[1].stick = Vector2.RIGHT
+	f.press(1, "main")
 	_wait(f, 0.3)
-	assert_str(f.crew[2].seat).is_equal("")
-	assert_float(f.crew[2].rest).is_equal_approx(Flight.CONTROL.rest, 0.3)
-	_wait(f, 1.1)
-	f.press(2, "back")
-	assert_str(f.crew[2].seat).is_equal("")
-	_sit(f, 1, "control")
-	_wait(f, Flight.CONTROL.rest - 1.5)
-	f.press(2, "back")
-	assert_str(f.crew[2].seat).override_failure_message("still resting").is_equal("")
-	_wait(f, 1.0)
-	f.press(2, "back")
-	assert_str(f.crew[2].seat).is_equal("control")
+	assert_float(foe.hp).is_less(1.0)
+	assert_int(f.ship.hull).is_equal(30)
 
 
-func test_a_short_shift_needs_a_short_rest_and_a_broken_station_ends_it_too() -> void:
-	for thrown: bool in [false, true]:
+func test_every_gun_has_a_special_that_hurts_and_each_gun_waits_for_itself() -> void:
+	for id: String in Items.WEAPONS:
+		var special: Dictionary = Items.WEAPONS[id].special
+		assert_float(special.wait).is_between(30.0, 120.0)
 		var f := _flight()
-		_sit(f, 1, "control")
+		f.guns.w0.id = id
+		_sit(f, 1, "w0")
+		var foe := f.spawn("nest", f.gun_at("w0") + Vector2(0, -260))
+		foe.ion = 999.0
+		foe.hp = 999.0
+		f.press(1, "special")
+		_wait(f, 4.5)
+		assert_float(foe.hp).override_failure_message(id + " does nothing").is_less(997.0)
+		assert_float(f.guns.w0.rest).is_greater(special.wait - 5.0)
+		assert_float(f.guns.w1.rest).is_equal(0.0)
+		_wait(f, 3.0)
+		var left: float = foe.hp
+		f.press(1, "special")
 		_wait(f, 2.0)
-		if thrown:
-			f._break("control")
-		else:
-			f.press(1, "back")
-		assert_float(f.crew[1].rest).is_equal_approx(6.0, 0.2)
-	var f := _flight("yard", [1])
-	_sit(f, 1, "control")
-	_wait(f, Flight.CONTROL.time + 0.1)
-	assert_float(f.crew[1].rest).override_failure_message("alone it is half").is_equal_approx(Flight.CONTROL.rest * 0.5, 0.2)
+		assert_float(foe.hp).override_failure_message(id + " again, too early").is_equal(left)
+		assert_float(f.prompts(1).special_p).is_less(1.0)
 
 
-## Both change over as quickly as they can, and it is still empty for a good part of the time.
-func test_two_people_cannot_keep_the_control_station_manned() -> void:
+func test_a_rapid_special_goes_on_without_its_gunner() -> void:
 	var f := _flight()
-	var manned := 0
-	for i in 60 * 120:
-		for n: int in [1, 2]:
-			if f.crew[n].seat == "" and f.at_station("control") == 0 and f.crew[n].rest <= 0.0:
-				f.crew[n].pos = ShipLayout.centre(f.lay.stations.control)
-				f.press(n, "back")
-		f.tick(DT)
-		manned += int(f.at_station("control") > 0)
-	assert_float(manned / (60.0 * 120.0)).is_between(0.4, 0.6)
+	var foe := f.spawn("nest", f.gun_at("w0") + Vector2(0, -260))
+	foe.ion = 999.0
+	foe.hp = 999.0
+	_sit(f, 1, "w0")
+	f.press(1, "special")
+	f.crew[1].seat_wait = 0.0
+	f.press(1, "back")
+	_wait(f, 3.9)
+	assert_float(foe.hp).is_less(999.0 - 40.0)
+	_wait(f, 1.0)
+	assert_float(f.guns.w0.boost).is_less_equal(0.0)
 
 
-func test_guns_fire_when_held_and_never_through_the_ship() -> void:
-	var f := _flight()
+func test_guns_fire_when_held_and_stay_in_their_arc() -> void:
+	var f := _flight("yard", [1, 2], "anvil")
+	f.guns.w0.id = "pulse"
 	_sit(f, 1, "w0")
 	f.hands[1].stick = Vector2.DOWN
 	f.hands[1].main = true
@@ -216,7 +245,7 @@ func test_every_weapon_brings_a_foe_down() -> void:
 
 func test_the_automatic_shield_turns_to_the_danger() -> void:
 	var f := _flight()
-	f.stations.control.auto = 10.0
+	f.stations.shield.auto = 10.0
 	f.shield.angle = PI
 	f.shoot({"kind": "gunner"}, f.pos + Vector2(600, 0), PI, 200.0)
 	_wait(f, 3.0)
@@ -352,7 +381,7 @@ func test_somebody_can_leave_and_come_back() -> void:
 func test_every_foe_hurts_a_ship_that_does_nothing() -> void:
 	for kind: String in Foes.ALL:
 		var f := _flight("gate")
-		f.stations.control.broken = 9999.0
+		f.stations.shield.broken = 9999.0
 		f.ship.hull = 1000
 		f.spawn(kind, f.pos + Vector2(420, 0))
 		_wait(f, 45.0)
@@ -377,7 +406,7 @@ func test_letting_go_at_the_right_moment_mends_faster() -> void:
 
 func test_battery_lock_and_workshop_never_break() -> void:
 	var f := _flight()
-	assert_array(f._breakable()).contains_exactly_in_any_order(["helm", "control", "w0", "w1"])
+	assert_array(f._breakable()).contains_exactly_in_any_order(["helm", "shield", "w0", "w1"])
 
 
 func test_every_hit_makes_the_shield_smaller_until_it_is_gone() -> void:
@@ -428,17 +457,19 @@ func test_holding_the_button_all_the_time_does_not_charge() -> void:
 		assert_float(f.cell.coming).is_equal(0.0)
 
 
-func test_nothing_that_rams_is_stopped_by_the_shield() -> void:
-	for what: String in ["rock", "jackal", "rammer"]:
+func test_what_is_made_for_ramming_is_only_stopped_by_a_boost() -> void:
+	for what: String in ["rock", "jackal", "rammer", "boosted jackal", "boosted rammer"]:
 		var f := _flight()
+		var boosted := what.begins_with("boosted")
+		f.shield.boost = 9.0 if boosted else 0.0
 		f.shield.angle = 0.0
 		if what == "rock":
 			f.rocks.append({"pos": Vector2(330, 0), "vel": Vector2.ZERO, "r": 60.0, "hp": 99.0, "turn": 0.0, "seed": 1})
 			f.vel = Vector2(400, 0)
 		else:
-			f.spawn(what, Vector2(380, 0)).merge({"do": "charge", "t": 2.0, "vel": Vector2(-640, 0)}, true)
+			f.spawn(what.trim_prefix("boosted "), Vector2(380, 0)).merge({"do": "charge", "t": 2.0, "vel": Vector2(-640, 0)}, true)
 		_wait(f, 1.2)
-		assert_int(f.ship.hull).override_failure_message(what).is_less(30)
+		assert_bool(f.ship.hull < 30).override_failure_message(what).is_equal(not boosted)
 		assert_float(f.shield.power).override_failure_message(what).is_equal(1.0)
 
 

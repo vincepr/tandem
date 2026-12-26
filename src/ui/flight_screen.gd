@@ -164,7 +164,7 @@ func _react() -> void:
 			"block":
 				_play("shield", 0.06, -8.0)
 				_over.burst(at, Look.SHIELD, 7, 240.0, 5.0)
-				var n := _flight.at_station("control")
+				var n := _flight.at_station("shield")
 				if n:
 					Game.knock(n, 0.25)
 			"foe_hit":
@@ -239,12 +239,13 @@ func _react() -> void:
 				_shake = minf(1.4, _shake + 0.35)
 			"auto_off":
 				_play("wrong", 0.05, -8.0)
-			"shift_over":
-				_play("down", 0.05, -6.0, 1.3)
-				Game.knock(what.n, 0.6)
-			"rested":
-				_play("ready", 0.05, -6.0)
-				Game.knock(what.n, 0.3)
+			"boost":
+				_play("shield", 0.05, 2.0, 0.7)
+				_over.blast(at, _flight.ring * 1.5, Look.SHIELD)
+			"special":
+				_play("lift", 0.05, 0.0, 1.5)
+				_over.blast(at, 70.0, Look.AMBER)
+				_shake = minf(1.4, _shake + 0.2)
 			"boss", "alarm":
 				_play("alarm", 0.5)
 			"beam":
@@ -377,14 +378,13 @@ func _headline() -> void:
 	Look.write(_hud, h.line, at + Vector2(0, 40), 20, Color(Look.AMBER, a), 0, Look.body)
 
 
-## The corner of a player: where they are, and what their two buttons do.
+## The corner of a player: where they are, and what their buttons do.
 func _player(n: int) -> void:
 	var p := _flight.prompts(n)
 	var tone := Look.of_player(n)
 	var wide := 330.0
-	var box := Rect2(20 if n == 1 else size.x - wide - 20, size.y - 100, wide, 84)
+	var box := Rect2(20 if n == 1 else size.x - wide - 20, size.y - (128 if p.special else 100), wide, 112 if p.special else 84)
 	Look.box(_hud, box, Color(Look.PANEL, 0.86), Color(tone, 0.8), 2, 12)
-	_shift(n, Vector2(box.end.x + 38 if n == 1 else box.position.x - 38, box.get_center().y))
 	var x := box.position.x + 14
 	var y := box.position.y + 24
 	x += 10 + Look.write(_hud, Game.names[n], Vector2(x, y), 18, tone, 1)
@@ -395,31 +395,14 @@ func _player(n: int) -> void:
 		x += _key(n, "main", p.main, Vector2(x, y), p.p, tone) + 14
 	if p.back:
 		_key(n, "back", p.back, Vector2(x, y), p.back_p, tone)
+	if p.special:
+		_key(n, "special", p.special, Vector2(box.position.x + 14, y + 30), p.special_p, tone)
 	if _flight.crew[n].out == "free":
 		# Air is all that counts out there.
 		var bar := Rect2(x, box.end.y - 13, wide - 28, 6)
 		var low: bool = _flight.crew[n].air < Eva.LOW
 		_hud.draw_rect(bar.grow(2), Look.INK)
 		_hud.draw_rect(Rect2(bar.position, Vector2(bar.size.x * p.air, bar.size.y)), Color.WHITE if not low or fmod(_now, 0.4) < 0.2 else Look.RED)
-
-
-## Next to the corner: how long the shift at the control station still lasts, or when they may go there again.
-func _shift(n: int, at: Vector2) -> void:
-	var c: Dictionary = _flight.crew[n]
-	var tone := Look.of_player(n)
-	Look.dot(_hud, at, 29.0, Look.INK)
-	Look.dot(_hud, at, 26.0, Look.PANEL)
-	if c.rest > 0.0:
-		_hud.draw_arc(at, 23.0, -PI / 2, -PI / 2 + TAU * (1.0 - c.rest / _flight.full_rest()), 32, Look.DIM, 4.0, true)
-		Look.write(_hud, str(ceili(c.rest)), at, 20, Look.DIM)
-	elif c.seat == "control":
-		var left: float = Flight.CONTROL.time - c.sat
-		var hot := left < 3.0 and fmod(_now, 0.4) < 0.2
-		_hud.draw_arc(at, 23.0, -PI / 2, -PI / 2 + TAU * clampf(left / Flight.CONTROL.time, 0.0, 1.0), 32, Color.WHITE if hot else tone, 5.0, true)
-		Look.write(_hud, str(ceili(left)), at, 22, Look.TEXT)
-	else:
-		_hud.draw_arc(at, 23.0, 0, TAU, 32, tone, 4.0, true)
-		Look.icon(_hud, "control", at, 12, tone)
 
 
 ## A key with what it does; returns how wide it was. `p` below 1 shows as a line filling up.

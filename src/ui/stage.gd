@@ -46,6 +46,15 @@ func _console(station: String) -> void:
 		tone = Look.SHIELD if flight.shield.power >= 1.0 or cell.coming > 0.0 or fmod(_now, 0.6) < 0.35 or flight.shield.power > 0.35 else Look.RED
 		draw_arc(at, r * 1.3, -PI / 2, -PI / 2 + TAU * (1.0 - cell.coming / flight.cell_wait() if cell.coming > 0.0 else flight.shield.power), 28, Color(Look.SHIELD, 0.45 if cell.coming > 0.0 else 0.9), 3.0, true)
 	Look.icon(self, pic, at, r * 0.66, tone)
+	if flight.guns.has(station) and flight.guns[station].id and not broken:
+		# Its special: a white dot when it is ready, before that how far it is.
+		var gun: Dictionary = flight.guns[station]
+		var spot := at + Vector2(r, -r)
+		Look.dot(self, spot, 7.0, Look.INK)
+		if gun.rest <= 0.0:
+			Look.dot(self, spot, 4.5 + sin(_now * 5.0) * 0.8, Color.WHITE)
+		else:
+			draw_arc(spot, 4.0, -PI / 2, -PI / 2 + TAU * (1.0 - gun.rest / Items.WEAPONS[gun.id].special.wait), 16, Look.DIM, 2.5, true)
 	if broken:
 		draw_arc(at, r * 1.35, -PI / 2, -PI / 2 + TAU * (1.0 - s.broken / Flight.REPAIR), 28, Color.WHITE, 4.0, true)
 		for i in 2:
@@ -72,12 +81,6 @@ func _person(n: int) -> void:
 		var wide: float = art.px * (0.62 + 0.5 * c.denied)
 		draw_arc(at, wide, 0, TAU, 32, Look.INK, 9.0, true)
 		draw_arc(at, wide, -PI / 2, -PI / 2 + TAU * (1.0 - c.seat_wait / Flight.SEAT_WAIT), 32, Color.WHITE if c.denied > 0.0 else Look.of_player(n), 5.0, true)
-	elif c.seat == "control":
-		# The shift runs out.
-		var left: float = 1.0 - c.sat / Flight.CONTROL.time
-		var hot := left < 0.3 and fmod(_now, 0.4) < 0.2
-		draw_arc(at, art.px * 0.62, 0, TAU, 32, Look.INK, 9.0, true)
-		draw_arc(at, art.px * 0.62, -PI / 2, -PI / 2 + TAU * maxf(0.0, left), 32, Color.WHITE if hot else Look.of_player(n), 5.0, true)
 	person(self, at, c.face, Look.of_player(n), c.walked, art.px / 56.0)
 	if c.sweet >= 0.0:
 		# The needle: let go while it is in the bright part.

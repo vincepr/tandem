@@ -79,7 +79,7 @@ func test_sticks_and_buttons_reach_the_crew() -> void:
 	game._physics_process(0.016)
 	assert_vector(game.run.flight.hands[2].stick).is_equal(Vector2(0, 1))
 	assert_bool(game.run.flight.hands[2].main).is_true()
-	assert_str(game.run.flight.crew[2].seat).is_equal("control")
+	assert_str(game.run.flight.crew[2].seat).is_equal("shield")
 	assert_vector(game.run.flight.hands[1].stick).is_equal_approx(Vector2(0.7071, -0.7071), Vector2(0.001, 0.001))
 
 
