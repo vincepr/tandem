@@ -37,6 +37,9 @@ var last_address := ""
 var _udp := PacketPeerUDP.new()
 var _ask_in := 0.0
 var _retry_in := 0.0
+var _known_as: Array = []           ## The addresses that the first page shows.
+var _known_in := 0.0
+var _hosting := false                ## Phones are welcome, so the line has to stay open.
 var _seen := 0
 var _view_in := 0.0
 var _shown: Dictionary = {}         ## seat -> hash of what its phone shows
@@ -64,6 +67,7 @@ func open(as_role: String) -> void:
 		last_address = file.get_value("phone", "address", "")
 		search()
 		return
+	_hosting = true
 	if not _open_host():
 		problem = "Phones cannot join: port %d is taken. Is the game open twice?" % PORT
 	_udp.bind(PORT + 1)
@@ -76,6 +80,33 @@ func _open_host() -> bool:
 		return false
 	multiplayer.multiplayer_peer = peer
 	return true
+
+
+func _line_is_up() -> bool:
+	var peer := multiplayer.multiplayer_peer
+	return peer is ENetMultiplayerPeer and peer.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED
+
+
+## The line of the PC dies with its network (router restarted, Wi-Fi off) and tells nobody. Then the phones have lost their seats, and it is opened again.
+func _keep_open(dt: float) -> void:
+	_known_in -= dt
+	if _hosting and _known_in <= 0.0 and run.phase == "lobby":
+		_known_in = 3.0
+		if addresses() != _known_as:
+			_known_as = addresses()
+			changed.emit()
+	if not _hosting or _line_is_up():
+		_retry_in = 0.0
+		return
+	for n: int in seats:
+		if str(seats[n]).begins_with("phone"):
+			Hands.drop(seats[n])
+	_retry_in -= dt
+	if _retry_in <= 0.0:
+		_retry_in = 3.0
+		if _open_host():
+			problem = ""
+			changed.emit()
 
 
 func _open_client(address: String) -> bool:
@@ -182,6 +213,7 @@ func _physics_process(dt: float) -> void:
 	if role == "pad":
 		_phone(dt)
 		return
+	_keep_open(dt)
 	if lost.is_empty() and not halt:
 		if run.phase == "flight":
 			for n: int in run.flight.crew:
@@ -325,6 +357,8 @@ var phone_stick := Vector2.ZERO     ## Set by `PadScreen`.
 
 
 func _phone(dt: float) -> void:
+	if state in ["joining", "on", "lost"] and _retry_in <= 0.0 and not _line_is_up():
+		_on_lost()                  # It can die without a word here, too.
 	if state == "lost" and _retry_in > 0.0:
 		_retry_in -= dt
 		if _retry_in <= 0.0 and not _open_client(last_address):

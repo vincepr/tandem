@@ -4,7 +4,7 @@ extends Control
 ## On a phone: only the `PadScreen`.
 ##
 ## Arguments after `--`: `pad` (be a phone, also on a PC, to try it out), `join=127.0.0.1` (straight to that PC), `thumbs` (a phone that plays with itself), `quiet` (no sound),
-## `bots` (two bots fly), `phones` (seats stay free for them), `sector=yard` and `ship=wren` (straight into a flight), `seconds=60` (then prints the state and quits).
+## `bots` (two bots fly), `cut=8` (the line dies after so many seconds, as when the network goes), `phones` (seats stay free for them), `sector=yard` and `ship=wren` (straight into a flight), `seconds=60` (then prints the state and quits).
 
 var _screen: Control
 var _kind := ""
@@ -39,6 +39,8 @@ func _ready() -> void:
 			if Game.run.flight:
 				print("FLIGHT time=%.1f crew=%s hands=%s" % [Game.run.flight.time, Game.run.flight.crew, Game.run.flight.hands])
 			get_tree().quit())
+	if args.has("cut"):
+		get_tree().create_timer(float(args.cut)).timeout.connect(func() -> void: multiplayer.multiplayer_peer.close())
 	if args.has("quiet"):
 		AudioServer.set_bus_mute(0, true)
 	if OS.has_feature("mobile") or args.has("pad"):
