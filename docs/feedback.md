@@ -4,7 +4,7 @@ Hier wird erst alles gesammelt. Umgesetzt wird es, wenn Vince sagt, dass die Sam
 
 ## Offen
 
-Stand: Version 0.6, ab 26.12.2026
+Stand: Version 0.7, ab 26.12.2026
 
 (noch nichts)
 
@@ -23,8 +23,11 @@ Version 0.6 (die App hat eine dritte Taste für die Spezialfähigkeiten; mit 0.5
 - Beim Händler und bei den Slots steht zu jedem Item, was es kann, mit Zahlen.
 - Allein dreht sich das Schild langsam von selbst.
 
-Nach Version 0.6 (nur PC, die App bleibt gleich):
+Version 0.7 (App: zeigt ihre Version, sonst wie 0.6):
 
+- Pods holen ist abwechslungsreicher: einer im Kristall wie bisher, einer mit Alien-Schloss (Ringe drehen oder Zeichen nachmachen), einer hinter drehenden Mauern mit Prellknöpfen.
+- Der Raumanzug fliegt etwa 30 Prozent schneller.
+- Hat ein Handy eine alte App ohne Taste für die Spezialfähigkeiten, sagt der PC das jetzt: in der Lobby und am Geschütz.
 - Eine reparierte Waffe ist 5 Sekunden unverwundbar und schießt so lange von selbst mit vollem Tempo, wenn niemand dransitzt.
 
 Davor, nach Version 0.5:

@@ -11,6 +11,8 @@ func _flight(sector := "yard", players := [1, 2], ship := "wren") -> Flight:
 	f.rocks.clear()
 	f.clouds.clear()
 	f._flow_in = 9999.0
+	for pod: Dictionary in f.pods:
+		pod.guard = ""
 	return f
 
 
@@ -552,7 +554,7 @@ func test_outside_one_is_slower_than_inside_and_stays_on_the_line() -> void:
 		_go_out(f, 1)
 		f.hands[1].stick = f.hatch_way
 		_wait(f, 3.0)
-		assert_float((f.crew[1].drift - f.vel).length()).is_between(50.0, Flight.WALK * Flight.TILE * 0.75)
+		assert_float((f.crew[1].drift - f.vel).length()).is_between(50.0, Flight.WALK * Flight.TILE * 0.85)
 		f.vel = -f.hatch_way * 900.0
 		for i in 240:
 			f.tick(DT)
@@ -625,3 +627,125 @@ func test_both_may_be_outside_and_the_ship_waits() -> void:
 	var there := f.pos
 	_wait(f, 4.0)
 	assert_float(f.pos.distance_to(there)).is_less(5.0)
+
+
+## Somebody outside, next to the first pod, which has that guard.
+func _at_guard(guard: String, kind := "", rings := 0) -> Flight:
+	var f := _flight()
+	var pod: Dictionary = f.pods[0]
+	f.pods = [pod]
+	pod.merge({"shut": 0.0, "guard": guard}, true)
+	var far := 230.0
+	if guard == "seal":
+		pod["seal"] = Seal.make(f.rng, kind)
+	else:
+		pod["maze"] = Maze.make(f.rng, rings)
+		far = Maze.size(pod.maze) + 50.0
+	f.pos = pod.pos - f._hatch - f.hatch_way * far
+	_go_out(f, 1)
+	return f
+
+
+func _lean(f: Flight, way: int) -> void:
+	f.hands[1].stick = Seal.WAYS[way] if way >= 0 else Vector2.ZERO
+	_wait(f, 0.1)
+	f.hands[1].stick = Vector2.ZERO
+	_wait(f, 0.05)
+
+
+func test_every_lock_can_be_opened_and_then_the_pod_comes_along() -> void:
+	for kind: String in ["rings", "echo"]:
+		for turn in 12:
+			var f := _at_guard("seal", kind)
+			var pod: Dictionary = f.pods[0]
+			pod.seal = Seal.make(f.rng, kind)
+			f.crew[1].at = pod.pos - f.hatch_way * 100.0
+			_wait(f, 0.1)
+			assert_bool(f.crew[1].seal == pod).is_true()
+			assert_dict(f.crew[1].load).is_empty()
+			for i in 60:
+				if pod.guard == "seal":
+					_lean(f, Seal.advice(pod.seal))
+			assert_str(pod.guard).override_failure_message("%s %s" % [kind, pod.seal]).is_equal("")
+			assert_bool(f.crew[1].load == pod).is_true()
+			assert_float(f.crew[1].air).is_greater(Eva.LOW)
+
+
+func test_a_wrong_sign_starts_the_echo_again() -> void:
+	var f := _at_guard("seal", "echo")
+	var seal: Dictionary = f.pods[0].seal
+	f.crew[1].at = f.pods[0].pos - f.hatch_way * 100.0
+	_lean(f, seal.code[0])
+	assert_int(seal.done).override_failure_message("it does not listen while it shows").is_equal(0)
+	_wait(f, 0.6 + Seal.SIGNS * Seal.SHOW)
+	_lean(f, seal.code[0])
+	assert_int(seal.done).is_equal(1)
+	_lean(f, (seal.code[1] + 1) % 4)
+	assert_int(seal.done).is_equal(0)
+	assert_bool(Seal.listens(seal)).is_false()
+
+
+func test_one_can_let_go_of_a_lock_and_a_stun_tears_one_off() -> void:
+	for stunned: bool in [false, true]:
+		var f := _at_guard("seal", "rings")
+		var pod: Dictionary = f.pods[0]
+		f.crew[1].at = pod.pos - f.hatch_way * 100.0
+		_wait(f, 0.1)
+		f.crew[1].seat_wait = 0.0
+		if stunned:
+			Eva.hit(f, 1, f.crew[1], 1)
+			f.tick(DT)
+		else:
+			f.press(1, "back")
+		assert_dict(f.crew[1].seal).is_empty()
+		assert_int(pod.by).is_equal(0)
+		assert_str(f.crew[1].out).is_equal("free")
+		assert_str(pod.guard).is_equal("seal")
+
+
+func test_walls_keep_out_a_person_who_flies_straight_ahead_but_not_one_who_looks_for_the_gaps() -> void:
+	for rings in [2, 3]:
+		for clever: bool in [false, true]:
+			var f := _at_guard("maze", "", rings)
+			var pod: Dictionary = f.pods[0]
+			for ring: Dictionary in pod.maze.rings:
+				ring.a = f.hatch_way.angle()          # The gap is on the far side.
+				if not clever:
+					ring.w = 0.0
+			f.crew[1].air = 60.0
+			for i in 60 * (25 if clever else 5):
+				if f.crew[1].load.is_empty():
+					f.hands[1].stick = Maze.way(pod, f.crew[1].at) if clever else (pod.pos - f.crew[1].at as Vector2).normalized()
+					f.tick(DT)
+			assert_bool(f.crew[1].load == pod).override_failure_message("%d rings, clever %s" % [rings, clever]).is_equal(clever)
+			assert_str(pod.guard).is_equal("" if clever else "maze")
+
+
+func test_the_ship_and_shots_stay_outside_the_walls() -> void:
+	var f := _at_guard("maze", "", 3)
+	var pod: Dictionary = f.pods[0]
+	var wide := Maze.size(pod.maze)
+	f.crew[1].merge(Eva.blank(), true)
+	for i in 240:
+		f.vel = (pod.pos - f.pos).normalized() * 300.0
+		f.tick(DT)
+		assert_float(f.hull_gap(pod.pos)[0]).is_greater(wide - 30.0)
+	assert_int(f.ship.hull).is_equal(30)
+	for ring: Dictionary in pod.maze.rings:
+		ring.a = 0.0
+		ring.w = 0.0
+	f.pos = pod.pos + Vector2(0, 900)
+	f.vel = Vector2.ZERO
+	f.shots.clear()
+	f.shoot({"kind": "gunner"}, pod.pos + Vector2(-300, 0), 0.0, 300.0)
+	_wait(f, 1.0)
+	assert_array(f.shots).is_empty()
+
+
+func test_every_place_with_pods_has_a_lock_and_walls() -> void:
+	for sector: String in ["yard", "embers", "picket"]:
+		for turn in 5:
+			var data: Dictionary = Ships.OURS.wren
+			var f := Flight.new({"id": "wren", "hull": 30, "hull_max": 30, "fit": data.fit.duplicate(), "plates": 1}, sector, [1, 2], turn)
+			var guards := f.pods.map(func(p: Dictionary) -> String: return p.guard)
+			assert_array(guards).contains(["", "seal", "maze"])

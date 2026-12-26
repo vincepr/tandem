@@ -220,6 +220,22 @@ func _react() -> void:
 				_over.burst(at, Color.WHITE, 14, 160.0, 5.0)
 			"in":
 				_play("lift", 0.05, -4.0)
+			"click":
+				_play("tap", 0.02, -3.0, 1.5 if what.get("home", false) else 1.0)
+				Game.knock(what.n, 0.1)
+			"sign":
+				_play("key", 0.02, -4.0, [1.6, 1.3, 0.8, 1.0][what.way])
+			"wrong_sign":
+				_play("wrong", 0.05, -4.0)
+				Game.knock(what.n, 0.5)
+			"unlocked":
+				_play("ready", 0.05)
+				_over.blast(at, Seal.REACH, Color.WHITE)
+				_over.burst(at, Color.WHITE, 24, 320.0, 6.0)
+			"bounce":
+				_play("dodge", 0.04, -4.0, 1.8)
+				_over.blast(at, 26.0, Color.WHITE)
+				Game.knock(what.n, 0.4)
 			"grab":
 				_play("take", 0.05)
 				Game.knock(what.n, 0.3)
@@ -395,7 +411,9 @@ func _player(n: int) -> void:
 		x += _key(n, "main", p.main, Vector2(x, y), p.p, tone) + 14
 	if p.back:
 		_key(n, "back", p.back, Vector2(x, y), p.back_p, tone)
-	if p.special:
+	if p.special and Game.old_apps.has(n):
+		Look.write(_hud, "%s needs the new app (%s)" % [p.special, Game.APP], Vector2(box.position.x + 14, y + 30), 15, Look.AMBER, 1)
+	elif p.special:
 		_key(n, "special", p.special, Vector2(box.position.x + 14, y + 30), p.special_p, tone)
 	if _flight.crew[n].out == "free":
 		# Air is all that counts out there.

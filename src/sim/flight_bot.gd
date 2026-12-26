@@ -13,6 +13,8 @@ var _main := false
 var _pressed := false            ## Is main down since the last tick?
 var _wobble := 0.0
 var _way := PackedVector2Array()
+var _slow := 0.0                 ## Seconds until it knows the next move at a lock.
+var _move := -1
 
 
 func _init(player: int, how_good: float, rng_seed: int) -> void:
@@ -100,6 +102,9 @@ func _pod(f: Flight) -> Dictionary:
 
 
 func _outside(f: Flight, c: Dictionary, hand: Dictionary) -> void:
+	if not c.seal.is_empty():
+		_unlock(f, c, hand)
+		return
 	var pod := _pod(f)
 	var back: bool = not c.load.is_empty() or pod.is_empty() or c.air < Eva.LOW + 2.0
 	if back and Eva.can_enter(f, c) and c.seat_wait <= 0.0:
@@ -112,7 +117,25 @@ func _outside(f: Flight, c: Dictionary, hand: Dictionary) -> void:
 		# Around the ship, not through it.
 		var side: Vector2 = (c.at - f.pos).normalized().orthogonal()
 		way = side * (1.0 if side.dot(way) >= 0.0 else -1.0)
+	elif not back and pod.guard == "maze":
+		way = Maze.way(pod, c.at)
 	hand.stick = way
+
+
+## One move at a time, with the stick coming back in between, as people do it.
+func _unlock(f: Flight, c: Dictionary, hand: Dictionary) -> void:
+	if c.air < Eva.LOW:
+		f.press(n, "back")
+		return
+	_slow -= 1.0 / 60.0
+	if _slow > 0.0:
+		if _move >= 0 and _slow > lerpf(0.5, 0.18, skill):
+			hand.stick = Seal.WAYS[_move]
+		return
+	_move = Seal.advice(c.seal.seal)
+	if _move >= 0 and _rng.randf() < 0.12 * (1.0 - skill):
+		_move = _rng.randi() % 4
+	_slow = lerpf(0.65, 0.3, skill)
 
 
 func _go(f: Flight, c: Dictionary, hand: Dictionary) -> void:

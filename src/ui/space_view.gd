@@ -2,6 +2,7 @@ class_name SpaceView extends Node2D
 ## Everything outside the ship, in world pixels. Used twice: `over` false lies under the ship (rocks, pods, clouds, foes), `over` true above it
 ## (shots, shield, guns, sparks and all warnings).
 
+const ALIEN := Color("b49cf0")       ## Whatever the old ones have built.
 const LIT := Vector2(0, -1)
 
 var flight: Flight
@@ -60,7 +61,7 @@ func _draw_under() -> void:
 	if flight.gate != Vector2.INF:
 		_gate(flight.gate)
 	for pod: Dictionary in flight.pods:
-		if not pod.home and _near(pod.pos, 80.0):
+		if not pod.home and _near(pod.pos, 240.0):
 			_pod(pod)
 	for rock: Dictionary in flight.rocks:
 		if _near(rock.pos, rock.r * 1.3):
@@ -111,6 +112,11 @@ func _gate(at: Vector2) -> void:
 
 
 func _pod(pod: Dictionary) -> void:
+	if pod.guard == "maze":
+		_maze(pod)
+	elif pod.guard == "seal" and pod.by == 0:
+		_seal(pod, 0)
+		return
 	var at: Vector2 = pod.pos + Vector2(0, sin(_now * 1.4 + pod.pos.x) * 4.0)
 	var blink := fmod(_now + pod.pos.y * 0.01, 1.4) < 0.35
 	Look.dot(self, at, 46.0, Color(Look.TWO, 0.05 + (0.09 if blink else 0.0)))
@@ -133,6 +139,79 @@ func _pod(pod: Dictionary) -> void:
 	elif pod.by == 0 and pod.pos.distance_to(flight.hatch()) < Eva.LINE:
 		# Near enough for the line.
 		draw_arc(at, 40.0 + 4.0 * sin(_now * 5.0), 0, TAU, 40, Look.TWO, 3.0, true)
+
+
+## Walls that turn, and the knobs on them, which flicker.
+func _maze(pod: Dictionary) -> void:
+	Look.dot(self, pod.pos, Maze.size(pod.maze), Color(ALIEN, 0.07))
+	for ring: Dictionary in pod.maze.rings:
+		var half := Maze.half_gap(ring)
+		var n := int(ring.r * 0.5)
+		draw_arc(pod.pos, ring.r, ring.a + half, ring.a + TAU - half, n, Look.INK, Maze.WALL * 2.0 + 6.0, true)
+		draw_arc(pod.pos, ring.r, ring.a + half, ring.a + TAU - half, n, ALIEN.darkened(0.35), Maze.WALL * 2.0, true)
+		draw_arc(pod.pos, ring.r + 2.0, ring.a + half, ring.a + TAU - half, n, ALIEN, 3.0, true)
+		for side: float in [-1.0, 1.0]:
+			var post: Vector2 = pod.pos + Vector2.from_angle(ring.a + side * half) * ring.r
+			Look.dot(self, post, 9.0, Look.INK)
+			Look.dot(self, post, 6.0, Color.WHITE)
+		for k: int in ring.knobs.size():
+			var at := Maze.knob(pod, ring, k)
+			Look.dot(self, at, Maze.KNOB + 3.0, Look.INK)
+			Look.dot(self, at, Maze.KNOB, Color("f0a3e6"))
+			Look.dot(self, at, Maze.KNOB * (0.45 + 0.2 * sin(_now * 8.0 + k)), Color.WHITE)
+
+
+## The lock on a pod, large enough to be read from the sofa. `n` works on it, 0 = nobody.
+func _seal(pod: Dictionary, n: int) -> void:
+	var seal: Dictionary = pod.seal
+	var tone := Look.of_player(n) if n else ALIEN
+	var at: Vector2 = pod.pos
+	Look.dot(self, at, 111.0, Look.INK)
+	Look.dot(self, at, 106.0, Color("241a40") if seal.wrong <= 0.0 else Color("4a1626"))
+	draw_arc(at, 106.0, 0, TAU, 64, Color(tone, 0.9 if n else 0.5), 4.0, true)
+	if seal.kind == "rings":
+		# Where the marks have to go.
+		draw_line(at + Vector2(0, -18), at + Vector2(0, -102), Color(1, 1, 1, 0.22), 26.0)
+		for i in Seal.RINGS:
+			var r := 88.0 - i * 27.0
+			var mine: bool = n > 0 and seal.pick == i
+			var home := Seal.is_home(seal, i)
+			draw_arc(at, r, 0, TAU, 56, Color(tone, 0.55) if mine else Color(ALIEN, 0.25), 18.0 if mine else 12.0, true)
+			var turn: float = seal.seen[i] * TAU / Seal.PLACES - PI / 2
+			for k in range(1, Seal.PLACES):
+				Look.dot(self, at + Vector2.from_angle(turn + k * TAU / Seal.PLACES) * r, 2.5, Color(1, 1, 1, 0.35))
+			var mark := at + Vector2.from_angle(turn) * r
+			Look.dot(self, mark, 12.0, Look.INK)
+			Look.dot(self, mark, 9.0, Color.WHITE if home else ALIEN)
+			if mine:
+				for side: float in [-1.0, 1.0]:
+					var tip := at + Vector2(side * (r + 17.0), 0)
+					draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-side * 11.0, -9), tip + Vector2(-side * 11.0, 9)]), Color.WHITE)
+		return
+	var lit := Seal.shown(seal)
+	if n and Seal.listens(seal):
+		lit = seal.way
+	for i in 4:
+		_sign(i, at + Seal.WAYS[i] * 66.0, i == lit, tone if n and Seal.listens(seal) else Color.WHITE)
+	for i in Seal.SIGNS:
+		var a := (i - (Seal.SIGNS - 1) * 0.5) * 13.0
+		Look.dot(self, at + Vector2(a, 0), 4.5, Color.WHITE if i < seal.done else Color(1, 1, 1, 0.22))
+
+
+## The four signs of the echo lock, each with its own shape, so that they can be named aloud.
+func _sign(i: int, at: Vector2, lit: bool, tone: Color) -> void:
+	var c := tone if lit else ALIEN.darkened(0.3)
+	Look.dot(self, at, 27.0, Color(tone, 0.35) if lit else Color(ALIEN, 0.14))
+	match i:
+		0:
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -16), at + Vector2(15, 11), at + Vector2(-15, 11)]), c)
+		1:
+			draw_arc(at, 12.0, 0, TAU, 32, c, 7.0, true)
+		2:
+			draw_rect(Rect2(at - Vector2(12, 12), Vector2(24, 24)), c)
+		3:
+			draw_line(at - Vector2(11, 11), at + Vector2(11, 11), c, 8.0, true)
+			draw_line(at - Vector2(11, -11), at + Vector2(11, -11), c, 8.0, true)
 
 
 func _rock(rock: Dictionary) -> void:
@@ -269,6 +348,9 @@ func _draw_over() -> void:
 		_gun(slot)
 	_shield()
 	_hatch()
+	for n: int in flight.crew:
+		if not flight.crew[n].seal.is_empty():
+			_seal(flight.crew[n].seal, n)
 	for n: int in flight.crew:
 		if flight.crew[n].out:
 			_outside(n, flight.crew[n])

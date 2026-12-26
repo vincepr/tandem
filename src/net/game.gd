@@ -13,6 +13,7 @@ signal found                        ## A phone sees other screens nearby than be
 
 const PORT := 47810
 const VERSION := "tandem-5"
+const APP := "0.7"                  ## Version of the phone app. It tells the PC, which says so if a phone has an older one.
 const HELLO := "%s?" % VERSION
 const HERE := "%s!" % VERSION
 const SETTINGS := "user://settings.cfg"
@@ -22,6 +23,7 @@ var role := "screen"
 var names := NAMES
 var seats: Dictionary = {1: "", 2: ""}
 var lost: Array = []                ## Seats whose device has gone in the middle of a journey.
+var old_apps: Dictionary = {}       ## Seats whose phone has an older app: it works, but lacks something.
 var hand := 1                       ## Whose press the screens are answering just now.
 var halt := false                   ## A menu lies over the flight.
 var run := Run.new()
@@ -50,7 +52,7 @@ var _last_stick := Vector2.ZERO
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	multiplayer.peer_disconnected.connect(func(id: int) -> void: Hands.drop("phone%d" % id))
-	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, VERSION))
+	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, "%s/%s" % [VERSION, APP]))
 	multiplayer.connection_failed.connect(_on_lost)
 	multiplayer.server_disconnected.connect(_on_lost)
 	Hands.pressed.connect(_on_pressed)
@@ -147,6 +149,7 @@ func sit(device: String) -> int:
 	for free: int in lost + [1, 2]:
 		if seats[free] == "":
 			seats[free] = device
+			old_apps.erase(free)
 			lost.erase(free)
 			_crew_changed()
 			Sfx.play("lift")
@@ -155,6 +158,7 @@ func sit(device: String) -> int:
 
 
 func leave_seat(n: int) -> void:
+	old_apps.erase(n)
 	seats[n] = ""
 	lost.erase(n)
 	_crew_changed()
@@ -241,10 +245,17 @@ func _refresh(force := false) -> void:
 @rpc("any_peer", "reliable")
 func _hello(version: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if version != VERSION:
+	if version.get_slice("/", 0) != VERSION:
 		_refuse.rpc_id(id, "The PC runs another version of the game.")
-	elif sit("phone%d" % id) == 0:
+		return
+	var n := sit("phone%d" % id)
+	if n == 0:
 		_refuse.rpc_id(id, "Both places aboard are taken.")
+		return
+	old_apps.erase(n)
+	if version.get_slice("/", 1) != APP:
+		old_apps[n] = true
+	changed.emit()
 
 
 @rpc("any_peer", "unreliable_ordered")

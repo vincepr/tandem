@@ -9,7 +9,7 @@ const PAGE := [
 	["pulse", "Guns", "The stick aims, holding the work button fires."],
 	["special", "Specials", "Every gun has one, on the third button. It takes a while to come back, so change guns: a white dot shows which one is ready."],
 	["battery", "Battery", "Every hit makes the shield smaller. Charge it here: hold and let go of the work button to keep the needle in the band. It is back a few seconds later."],
-	["lock", "Airlock", "Go out on the line, touch a pod and bring it to the hatch. Mind your air. A small shot stuns you, a big one sends you home."],
+	["lock", "Airlock", "Go out on the line and fetch a pod: shoot its crystal, solve its lock or find the way through its walls. Mind your air and all shots."],
 	["chip", "Leaving", "A station you leave goes on by itself for a while, slowly: as long as you sat there, ten seconds at most. Alone, the shield always does."],
 	["repair", "Repairs", "Hold the work button at a broken station; let go in the bright part to be faster. A mended gun is safe for five seconds and fires alone. The workshop turns plates into hull."],
 ]

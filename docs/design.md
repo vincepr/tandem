@@ -27,6 +27,8 @@ Find the pods, bring each aboard by hand, beat the big one if there is one, fly 
 
 - Outside one is slow, short of air and helpless: a small shot stuns, a big one ends the trip. Dying costs time, not the flight, and has to be funny (reeled in on
   the line). Both may go at once; then nobody defends the ship.
+- No two pods of a flight are fetched the same way (user, 2026-12-26: just picking them up was boring). One sits in crystal and has to be shot open, one has an alien
+  lock (a small puzzle with the stick), one lies behind turning walls with knobs that throw people back. All of it outside, while the others keep the shots away.
 - The ship never turns. Heavy mounts on the Anvil have a blind side, everything else shoots all around.
 - The shield stops shots and beams, on its side only, and every hit makes it smaller. Small foes break on it, and on the hull, where it costs hull (user, 2026-12-26).
   What is made for ramming comes through: rocks, the big ones, the rare rammer. Only the boost stops those: the whole ring for a moment, for free, then a wait.

@@ -37,7 +37,7 @@ func _ready() -> void:
 		args[arg.get_slice("=", 0)] = arg.get_slice("=", 1)
 	if args.has("seconds"):
 		get_tree().create_timer(float(args.seconds)).timeout.connect(func() -> void:
-			print("STATE role=%s line=%s seats=%s lost=%s phase=%s pad=%s" % [Game.role, Game.state, Game.seats, Game.lost, Game.run.phase, Game.pad])
+			print("STATE role=%s line=%s seats=%s old=%s lost=%s phase=%s pad=%s" % [Game.role, Game.state, Game.seats, Game.old_apps, Game.lost, Game.run.phase, Game.pad])
 			if Game.run.flight:
 				print("FLIGHT time=%.1f crew=%s hands=%s" % [Game.run.flight.time, Game.run.flight.crew, Game.run.flight.hands])
 			get_tree().quit())

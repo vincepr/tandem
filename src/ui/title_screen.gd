@@ -59,6 +59,8 @@ func _seat(n: int) -> Control:
 	var out: String = Hands.key_for(device, "back")
 	if out:
 		r.add_child(Look.label("%s to leave" % out, 16, Look.DIM))
+	if Game.old_apps.has(n):
+		r.add_child(Look.label("Old app. Get %s: github.com/vincepr/tandem" % Game.APP, 16, Look.AMBER))
 	return p
 
 

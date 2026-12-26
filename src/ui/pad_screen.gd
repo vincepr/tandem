@@ -74,6 +74,7 @@ func _vote() -> void:
 
 func _connect() -> void:
 	_menu.add_child(Look.label("Tandem", 54, Look.TEXT, Look.bold))
+	_menu.add_child(Look.label("App %s" % Game.APP, 16, Look.DIM))
 	if Game.state == "searching":
 		_menu.add_child(Look.label("This phone is a controller. Start Tandem on the PC, in the same Wi-Fi.", 20, Look.DIM, null, true))
 		if Game.problem:

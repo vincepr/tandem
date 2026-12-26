@@ -77,7 +77,7 @@ var hatch_way := Vector2.RIGHT   ## Out of the airlock.
 var foes: Array = []
 var shots: Array = []            ## {pos, vel, r, dmg, ours, left, gap, ...}
 var rocks: Array = []            ## {pos, vel, r, hp, turn}
-var pods: Array = []             ## {pos, shut (crystal left), by (who carries it), home}
+var pods: Array = []             ## {pos, shut (crystal left), guard ("", "seal", "maze"), seal, maze, by (who carries it or works on it), home}
 var loot: Array = []             ## {pos, vel, kind, n}
 var clouds: Array = []           ## {pos, r, left}
 var beams: Array = []            ## Only to look at: {from, to, t, wide}
@@ -89,7 +89,7 @@ var headline := {"say": "", "line": "", "t": 0.0}
 
 var _tiles: PackedVector2Array = []  ## Middle of every floor tile, in pixels from the middle of the ship.
 var _hatch := Vector2.ZERO       ## Seen from the middle of the ship.
-var _told := false               ## Has the way to get a pod been explained?
+var _told := {}                  ## What kinds of pods have been explained.
 var _strain := 0.0
 var _mend := 0.0                 ## Of the next point of hull, on a ship that mends itself.
 var _grace := 0.0
@@ -192,18 +192,26 @@ func toughness() -> float:
 
 func _lay_out() -> void:
 	var size: float = sector.size
+	var guards := ["seal", "maze"] if rng.randf() < 0.5 else ["maze", "seal"]
 	for i in int(sector.pods):
 		var way := Vector2.from_angle(TAU * i / sector.pods + rng.randf_range(-0.35, 0.35) + rng.seed % 7)
 		var pod := {"pos": way * size * rng.randf_range(0.6, 0.84), "shut": 12.0 if i < int(sector.shut) else 0.0, "by": 0, "home": false}
+		# Every pod asks for something else: shoot it open, unlock it, or find the way in.
+		pod.guard = "" if pod.shut > 0.0 else guards[i % 2]
+		if pod.guard == "seal":
+			pod.seal = Seal.make(rng)
+		elif pod.guard == "maze":
+			pod.maze = Maze.make(rng)
 		pods.append(pod)
+		var off: float = Maze.size(pod.maze) if pod.guard == "maze" else 70.0
 		for kind: String in sector.guards[i % sector.guards.size()]:
-			var foe := spawn(kind, pod.pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(110, 190))
+			var foe := spawn(kind, pod.pos + Vector2.from_angle(rng.randf() * TAU) * (off + rng.randf_range(40, 120)))
 			foe.asleep = true
 	for i in int(sector.rocks):
 		for tries in 12:
 			var r := rng.randf_range(24, 82)
 			var at := Vector2.from_angle(rng.randf() * TAU) * size * sqrt(rng.randf())
-			if at.length() < 380.0 or rocks.any(func(o: Dictionary) -> bool: return o.pos.distance_to(at) < o.r + r + 30.0) or pods.any(func(p: Dictionary) -> bool: return p.pos.distance_to(at) < r + 80.0):
+			if at.length() < 380.0 or rocks.any(func(o: Dictionary) -> bool: return o.pos.distance_to(at) < o.r + r + 30.0) or pods.any(func(p: Dictionary) -> bool: return p.pos.distance_to(at) < r + (250.0 if p.guard == "maze" else 130.0)):
 				continue
 			rocks.append({"pos": at, "vel": Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0, 14), "r": r, "hp": r * r / 260.0, "turn": rng.randf() * TAU, "seed": rng.randi() % 1000})
 			break
@@ -261,6 +269,9 @@ func tick(dt: float) -> void:
 	_foes(dt)
 	_shots(dt)
 	_rocks(dt)
+	for pod: Dictionary in pods:
+		if pod.guard == "maze":
+			Maze.tick(self, pod, dt)
 	_clouds(dt)
 	_loot(dt)
 	_goal(dt)
@@ -294,7 +305,10 @@ func press(n: int, what: String) -> void:
 				c.denied = 0.25
 				note("denied", tile_to_world(c.pos))
 			elif c.out:
-				if Eva.can_enter(self, c):
+				if not c.seal.is_empty():
+					Eva.let_go(c)
+					note("up", c.at)
+				elif Eva.can_enter(self, c):
 					Eva.enter(self, c)
 			elif c.seat == "":
 				_sit(n, c)
@@ -782,6 +796,11 @@ func _our_shot(s: Dictionary) -> void:
 
 
 func _their_shot(s: Dictionary) -> void:
+	for pod: Dictionary in pods:
+		if pod.guard == "maze" and Maze.wall_at(pod, s.pos, s.r * 0.5):
+			s.left = 0.0
+			note("spark", s.pos, {"ours": false})
+			return
 	for n: int in crew:
 		if crew[n].out and crew[n].at.distance_to(s.pos) < Eva.R + s.r and Eva.hit(self, n, crew[n], s.dmg):
 			s.left = 0.0
@@ -1010,9 +1029,17 @@ func _goal(dt: float) -> void:
 				spawn(Sectors.RARE.kind, from)
 	match stage:
 		"pods":
-			if not _told and pods.any(func(p: Dictionary) -> bool: return p.shut <= 0.0 and p.pos.distance_to(hatch()) < Eva.LINE * 0.9):
-				_told = true
-				say("Pod in reach", "Somebody has to go out through the airlock and bring it in.")
+			for pod: Dictionary in pods:
+				var what: String = pod.seal.kind if pod.guard == "seal" else pod.guard
+				if not pod.home and pod.shut <= 0.0 and not _told.has(what) and pod.pos.distance_to(hatch()) < Eva.LINE * 0.9:
+					_told[what] = true
+					match pod.guard:
+						"seal":
+							say(Seal.say(pod.seal)[0], Seal.say(pod.seal)[1])
+						"maze":
+							say("A pod behind old walls", "Only a person fits through the gaps. The ship stays outside.")
+						_:
+							say("Pod in reach", "Somebody has to go out through the airlock and bring it in.")
 			if pods_home >= pods.size():
 				_quiet += dt
 				if _quiet > 2.0:
@@ -1068,7 +1095,7 @@ func helm_advice() -> Vector2:
 					least = 0.0
 				elif keep == 0.0:
 					# The hatch next to it.
-					goal = pod.pos - _hatch - hatch_way * 90.0
+					goal = pod.pos - _hatch - hatch_way * (Maze.size(pod.maze) + 55.0 if pod.guard == "maze" else (170.0 if pod.guard == "seal" else 90.0))
 	var gap := goal - pos
 	var want := gap.normalized() * clampf((gap.length() - keep) / 120.0, -1.0, 1.0)
 	var heading := want if want.length() > 0.3 else gap
@@ -1196,7 +1223,10 @@ func _outside_prompts(c: Dictionary, out: Dictionary) -> void:
 		out.air = clampf(c.air / Eva.AIR, 0.0, 1.0)
 		out.bad = c.air < Eva.LOW or c.stun > 0.0
 		out.title = "Stunned!" if c.stun > 0.0 else ("Bring it to the hatch" if not c.load.is_empty() else "Outside: grab a pod")
-		if Eva.can_enter(self, c):
+		if not c.seal.is_empty():
+			out.title = "Alien lock: all marks up" if c.seal.seal.kind == "rings" else ("Repeat the signs" if Seal.listens(c.seal.seal) else "Watch the signs")
+			out.back = "Let go"
+		elif Eva.can_enter(self, c):
 			out.back = "Climb in"
 
 
