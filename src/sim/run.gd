@@ -14,7 +14,7 @@ var rng := RandomNumberGenerator.new()
 var crew: Array = [1]
 var phase := "lobby"
 var mode := "run"               ## run, or a test of a single thing: flight, event, shop.
-var ship: Dictionary = {}       ## id, hull, hull_max, fit (slot -> item), plates
+var ship: Dictionary = {}       ## id, grown (parts built on), hull, hull_max, fit (slot -> item), plates
 var cargo: Array = []
 var scrap := 0
 var coin := 1                   ## Who decides a split vote.
@@ -24,7 +24,7 @@ var at := Vector2i(-1, 0)
 var been: Array = []            ## Rows chosen so far, one per column.
 var vote: Dictionary = {}       ## what, title, text, options, picks, left, done, by_coin
 var told: Dictionary = {}       ## title, text, gains
-var shop: Dictionary = {}       ## offers, marks
+var shop: Dictionary = {}       ## offers, marks (offer -> who wants it), sells (item in the hold -> who wants to sell it)
 var ready: Dictionary = {}
 var flight: Flight
 var flights := 0
@@ -74,6 +74,9 @@ func command(n: int, cmd: Dictionary) -> void:
 		"mark":
 			if phase == "shop":
 				_mark(n, int(cmd.get("i", -1)))
+		"sell":
+			if phase == "shop":
+				_sell(n, str(cmd.get("item", "")))
 		"ready":
 			if phase in ["told", "shop", "end"]:
 				ready[n] = cmd.get("on", true)
@@ -164,7 +167,7 @@ func _open_hangar(which: String) -> void:
 
 func _launch(id: String) -> void:
 	var data: Dictionary = Ships.OURS[id]
-	ship = {"id": id, "hull": data.hull, "hull_max": data.hull, "fit": data.fit.duplicate(), "plates": 1}
+	ship = {"id": id, "grown": 0, "hull": data.hull, "hull_max": data.hull, "fit": data.fit.duplicate(), "plates": 1}
 	cargo = []
 	scrap = START_SCRAP
 	broken = 0
@@ -183,7 +186,7 @@ func _launch(id: String) -> void:
 				options.append({"id": event, "say": Events.ALL[event].title})
 			_open_vote("story", "Which story?", "", options)
 		"shop":
-			scrap = 90
+			scrap = 200
 			_open_shop()
 		_:
 			_draw_map()
@@ -378,9 +381,11 @@ func _open_shop() -> void:
 	var ids := []
 	for i in 3:
 		ids.append(_any_item(ids))
-	shop = {"offers": [{"id": "repair", "price": 8}, {"id": "plate", "price": 5}], "marks": {}}
+	shop = {"offers": [{"id": "repair", "price": 8}, {"id": "plate", "price": 5}], "marks": {}, "sells": {}}
 	for id: String in ids:
 		shop.offers.append({"id": id, "price": int(Items.get_item(id).price)})
+	if Ships.next_part(ship.id, ship.grown) != "":
+		shop.offers.append({"id": "grow", "price": Ships.GROW.price})
 
 
 ## A thing is bought as soon as both have marked it.
@@ -388,16 +393,7 @@ func _mark(n: int, i: int) -> void:
 	if i < 0 or i >= shop.offers.size() or shop.offers[i].has("sold"):
 		return
 	var offer: Dictionary = shop.offers[i]
-	var marks: Array = shop.marks.get(i, [])
-	if marks.has(n):
-		marks.erase(n)
-	else:
-		marks.append(n)
-	shop.marks[i] = marks
-	if marks.size() < crew.size():
-		return
-	shop.marks[i] = []
-	if scrap < offer.price:
+	if not _both(shop.marks, i, n) or scrap < offer.price:
 		return
 	if offer.id == "repair":
 		if ship.hull >= ship.hull_max:
@@ -405,16 +401,41 @@ func _mark(n: int, i: int) -> void:
 		ship.hull = mini(ship.hull_max, ship.hull + 6)
 	elif offer.id == "plate":
 		ship.plates += 1
+	elif offer.id == "grow":
+		ship.grown += 1
+		if Ships.next_part(ship.id, ship.grown) == "":
+			offer["sold"] = true
 	else:
 		offer["sold"] = true
 		cargo.append(offer.id)
 	scrap -= offer.price
 
 
+## Out of the hold, for good.
+func _sell(n: int, item: String) -> void:
+	if cargo.has(item) and _both(shop.sells, item, n):
+		cargo.erase(item)
+		scrap += Items.resale(item)
+
+
+## Sets or takes back somebody's mark. True, and all marks are gone, as soon as everybody aboard has set theirs.
+func _both(all: Dictionary, what: Variant, n: int) -> bool:
+	var marks: Array = all.get(what, [])
+	if marks.has(n):
+		marks.erase(n)
+	else:
+		marks.append(n)
+	all[what] = marks
+	if marks.size() < crew.size():
+		return false
+	all[what] = []
+	return true
+
+
 ## Puts an item from the hold into a slot, or takes out what is in there (item ""). False if it does not go.
 func fit(slot: String, item: String) -> bool:
-	var data: Dictionary = Ships.OURS[ship.id]
-	if not Ships.slots(ship.id).has(slot):
+	var data := Ships.get_ship(ship.id, ship.grown)
+	if not Ships.slots(data).has(slot):
 		return false
 	var next: Dictionary = ship.fit.duplicate()
 	next.erase(slot)
@@ -425,6 +446,8 @@ func fit(slot: String, item: String) -> bool:
 		if Items.power_used(next) > data.power:
 			return false
 		cargo.erase(item)
+		if phase == "shop":
+			shop.sells.erase(item)
 	if ship.fit.has(slot):
 		cargo.append(ship.fit[slot])
 	ship.fit = next

@@ -2,9 +2,18 @@ extends GdUnitTestSuite
 ## Every ship, item and event must be playable as it is written down.
 
 
-func test_every_station_exists_and_can_be_reached() -> void:
+## Each ship as it comes, and with everything built on that a trader offers.
+func _all() -> Array:
+	var out := []
 	for id: String in Ships.OURS:
-		var lay := ShipLayout.of(id)
+		for grown in Ships.OURS[id].more.size() * 2 + 1:
+			out.append(ShipLayout.of(id, grown))
+	return out
+
+
+func test_every_station_exists_and_can_be_reached() -> void:
+	for lay: ShipLayout in _all():
+		var id := lay.id
 		var data := lay.data
 		var needed := ["helm", "control", "patch", "battery", "lock"] + range(data.mounts.size()).map(func(i: int) -> String: return "w%d" % i)
 		for station: String in needed:
@@ -22,8 +31,8 @@ func test_the_battery_is_away_from_control_and_the_lock_opens_into_space() -> vo
 
 
 func test_stations_do_not_crowd_each_other() -> void:
-	for id: String in Ships.OURS:
-		var lay := ShipLayout.of(id)
+	for lay: ShipLayout in _all():
+		var id := lay.id
 		for a: String in lay.stations:
 			for b: String in lay.stations:
 				if a < b and lay.room(lay.stations[a]) == lay.room(lay.stations[b]):
@@ -79,5 +88,5 @@ func test_events_always_leave_a_way_and_name_real_things() -> void:
 
 
 func test_every_icon_exists() -> void:
-	for id: String in Items.WEAPONS.keys() + Items.MODULES.keys() + ["helm", "control", "shield", "hands", "clock", "patch", "battery", "lock", "repair", "fight", "event", "shop", "scrap", "plate", "pod", "gate", "empty"]:
+	for id: String in Items.WEAPONS.keys() + Items.MODULES.keys() + ["helm", "control", "shield", "hands", "clock", "gun", "bay", "patch", "battery", "lock", "repair", "fight", "event", "shop", "scrap", "plate", "pod", "gate", "empty"]:
 		assert_bool(Look.ICONS.has(id)).override_failure_message("no icon for " + id).is_true()

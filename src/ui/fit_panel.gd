@@ -18,7 +18,8 @@ func refresh() -> void:
 	if view.get("phase", "") not in ["vote", "shop"]:
 		queue_free()
 		return
-	var data: Dictionary = Ships.OURS[view.ship.id]
+	var lay := ShipLayout.of(view.ship.id, view.ship.grown)
+	var data := lay.data
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(centre)
@@ -37,12 +38,12 @@ func refresh() -> void:
 	var halves := Page.row(24)
 	halves.size_flags_vertical = SIZE_EXPAND_FILL
 	c.add_child(halves)
-	var left := Page.column(8)
+	var left := Page.column(5)
 	left.size_flags_horizontal = SIZE_EXPAND_FILL
 	halves.add_child(left)
 	left.add_child(Look.label("Slots", 18, Look.DIM))
 	for i in data.mounts.size():
-		left.add_child(_slot_button("w%d" % i, "%s, %s mount" % [ShipLayout.of(view.ship.id).room_name(ShipLayout.of(view.ship.id).room(ShipLayout.of(view.ship.id).stations["w%d" % i])), data.mounts[i].size], view))
+		left.add_child(_slot_button("w%d" % i, "%s, %s mount" % [lay.room_name(lay.room(lay.stations["w%d" % i])), data.mounts[i].size], view))
 	for i in data.aux:
 		left.add_child(_slot_button("a%d" % i, "Bay %d" % (i + 1), view))
 	var right := Page.column(8)
@@ -72,6 +73,7 @@ func _slot_button(slot: String, title: String, view: Dictionary) -> Button:
 	var b := _wide(item, Items.get_item(item).name if item else "Empty", "%s%s" % [title, ", power %d" % Items.get_item(item).power if item else ""], func() -> void:
 		_slot = slot if _slot != slot else ""
 		refresh())
+	b.custom_minimum_size.y = 58
 	if _slot == slot:
 		b.add_theme_stylebox_override("normal", Look.flat(Look.PANEL_UP, Look.AMBER, 3, 10, 18))
 	return b

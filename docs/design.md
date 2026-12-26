@@ -38,7 +38,8 @@ turns too slowly for a ship that flies around it (pilot and gunner together), an
 ## Between flights
 
 Map with stories and traders visible beforehand; votes by both; each player notices another hint in a story, and a phone keeps it to itself.
-Slots: light and heavy mounts, bays, and power as the limit for all of them.
+Slots: light and heavy mounts, bays, and power as the limit for all of them. Traders build more onto a ship, a gun and a bay in turns, for about three items' worth,
+and buy anything back for two thirds (user, 2026-12-26). One such part per journey is the idea, two if you sell a lot for it.
 
 ## Ships
 

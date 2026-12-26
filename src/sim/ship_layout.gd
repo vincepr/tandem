@@ -19,15 +19,17 @@ var _ways := AStar2D.new()
 static var _known: Dictionary = {}
 
 
-static func of(ship_id: String) -> ShipLayout:
-	if not _known.has(ship_id):
-		_known[ship_id] = ShipLayout.new(ship_id)
-	return _known[ship_id]
+## `grown`: see `Ships.get_ship`. The rooms stay the same, there are only more stations.
+static func of(ship_id: String, grown := 0) -> ShipLayout:
+	var key := [ship_id, grown]
+	if not _known.has(key):
+		_known[key] = ShipLayout.new(ship_id, grown)
+	return _known[key]
 
 
-func _init(ship_id: String) -> void:
+func _init(ship_id: String, grown := 0) -> void:
 	id = ship_id
-	data = Ships.get_ship(ship_id)
+	data = Ships.get_ship(ship_id, grown)
 	var rows: Array = data.rows
 	size = Vector2i(str(rows[0]).length(), rows.size())
 	for y in rows.size():

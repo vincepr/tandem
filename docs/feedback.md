@@ -21,6 +21,8 @@ Nach Version 0.5 (nur PC, die App bleibt gleich):
 - Die Nova (Kern und Hebel) ist weg.
 - Schiffe mit Identität: Wren schnell, Anvil langsam mit Hülle, die sich selbst repariert, Lantern mit doppelt so starkem Schild vorne und hinten.
 - Rammen geht durch das Schild, auch bei Asteroiden. Neuer seltener Gegner, der nur rammt. Bosse rammen weiterhin.
+- Beim Händler kann man das Schiff ausbauen, abwechselnd ein Geschützplatz und ein normaler Platz, je 90 Schrott und mit 2 Energie dazu. Höchstens zwei von jedem.
+- Items aus dem Laderaum kann man beim Händler verkaufen, für 2/3 des Preises.
 
 Version 0.5:
 

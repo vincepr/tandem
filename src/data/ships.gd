@@ -4,16 +4,21 @@ class_name Ships
 ## To add one: draw the rooms in `rows` (one letter = one room, space = no floor), nose to the right for ours, to the left for theirs.
 ## `doors`: [x, y, "r"] opens the wall between that tile and the one to its right, "d" the one below it.
 ## `stations`: helm, control, patch (the workshop), battery (away from control), lock (the airlock, with open space in front of it) and one per mount (w0, w1, ...), more than one tile apart. `test/data_test.gd` checks all of this.
+## `more`: mounts that can be bought at a trader, each with its own station (`at`). Between two of them comes a bay (`GROW`, `next_part`).
 ## `mounts`: size, the direction the gun looks (degrees, 0 = right, 90 = down) and how far it turns to each side.
 ## `speed` is a factor, `shield` the width of the shield in degrees, `sides` how many there are (2: front and back, together twice as strong),
 ## `mends` seconds in which the hull mends one point by itself (0 = never), `aux` the number of module slots. `fins` are only for the look.
 ## Keep them compact: the whole ship has to leave room on the screen for what is coming.
+
+## What a trader takes for one more slot, about three times an item, and the power that comes with it.
+const GROW := {"price": 90, "power": 2}
 
 const OURS := {
 	"wren": {
 		"name": "Wren", "tint": "#5f86b8", "line": "The fast one. One gun up, one gun down, one corridor between everything.",
 		"hull": 30, "speed": 1.3, "shield": 110, "sides": 1, "mends": 0.0, "power": 6, "aux": 2,
 		"mounts": [{"size": "light", "face": -90, "arc": 115}, {"size": "heavy", "face": 90, "arc": 115}],
+		"more": [{"size": "light", "face": 180, "arc": 95, "at": [1, 2]}, {"size": "heavy", "face": 0, "arc": 95, "at": [6, 3]}],
 		"fit": {"w0": "pulse", "w1": "breaker"},
 		"rows": [
 			"  UUUU  ",
@@ -31,6 +36,7 @@ const OURS := {
 		"name": "Anvil", "tint": "#b57b45", "line": "A gunship with three turrets and thick walls. Slow, with a small shield, but its hull mends itself bit by bit.",
 		"hull": 38, "speed": 0.75, "shield": 85, "sides": 1, "mends": 9.0, "power": 8, "aux": 1,
 		"mounts": [{"size": "heavy", "face": -90, "arc": 95}, {"size": "heavy", "face": 90, "arc": 95}, {"size": "light", "face": 180, "arc": 95}],
+		"more": [{"size": "light", "face": 0, "arc": 95, "at": [7, 4]}, {"size": "heavy", "face": -45, "arc": 95, "at": [6, 1]}],
 		"fit": {"w0": "mortar", "w1": "breaker", "w2": "pulse"},
 		"rows": [
 			"  UUUUU  ",
@@ -48,6 +54,7 @@ const OURS := {
 		"name": "Lantern", "tint": "#5e9a86", "line": "Two shields, front and back, that take twice as much. Its only gun turns all the way round, but the hull is paper.",
 		"hull": 24, "speed": 1.0, "shield": 110, "sides": 2, "mends": 0.0, "power": 7, "aux": 3,
 		"mounts": [{"size": "heavy", "face": -90, "arc": 180}],
+		"more": [{"size": "light", "face": 90, "arc": 115, "at": [5, 4]}, {"size": "heavy", "face": 180, "arc": 115, "at": [0, 4]}],
 		"fit": {"w0": "lance", "a0": "scanner"},
 		"rows": [
 			"  UUUU  ",
@@ -86,9 +93,27 @@ const THEIRS := {
 }
 
 
-static func get_ship(id: String) -> Dictionary:
-	return OURS[id] if OURS.has(id) else THEIRS[id]
+## `grown`: how many parts have been built onto it.
+static func get_ship(id: String, grown := 0) -> Dictionary:
+	if not OURS.has(id):
+		return THEIRS[id]
+	if grown == 0:
+		return OURS[id]
+	var out: Dictionary = OURS[id].duplicate(true)
+	for i in ceili(grown / 2.0):
+		out.stations["w%d" % out.mounts.size()] = out.more[i].at
+		out.mounts.append(out.more[i])
+	out.aux += grown / 2
+	out.power += grown * int(GROW.power)
+	return out
 
 
-static func slots(id: String) -> Array:
-	return range(OURS[id].mounts.size()).map(func(i: int) -> String: return "w%d" % i) + range(OURS[id].aux).map(func(i: int) -> String: return "a%d" % i)
+## The next slot that can be built on: a gun, a bay, a gun, ... "" when the ship is full.
+static func next_part(id: String, grown: int) -> String:
+	if grown >= OURS[id].more.size() * 2:
+		return ""
+	return "bay" if grown % 2 else "gun"
+
+
+static func slots(data: Dictionary) -> Array:
+	return range(data.mounts.size()).map(func(i: int) -> String: return "w%d" % i) + range(data.aux).map(func(i: int) -> String: return "a%d" % i)

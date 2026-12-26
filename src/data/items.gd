@@ -46,6 +46,11 @@ static func fits(ship: Dictionary, slot: String, id: String) -> bool:
 	return WEAPONS.has(id) and (WEAPONS[id].size == "light" or ship.mounts[int(slot.substr(1))].size == "heavy")
 
 
+## What a trader gives for it.
+static func resale(id: String) -> int:
+	return roundi(get_item(id).price * 2.0 / 3.0)
+
+
 static func power_used(fit: Dictionary) -> int:
 	var sum := 0
 	for slot: String in fit:

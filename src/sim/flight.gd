@@ -50,7 +50,7 @@ const GRACE := 0.45             ## After a hit nothing else counts for a moment.
 const SKIN := 0.32               ## The hull reaches this far beyond the floor, in tiles.
 
 var rng := RandomNumberGenerator.new()
-var ship: Dictionary             ## Shared with `Run`: id, hull, hull_max, fit, plates.
+var ship: Dictionary             ## Shared with `Run`: id, grown, hull, hull_max, fit, plates.
 var lay: ShipLayout
 var data: Dictionary
 var sector: Dictionary
@@ -102,7 +102,7 @@ var _quiet := 0.0                ## Short pause between pods and boss.
 func _init(own_ship: Dictionary, sector_id: String, players: Array, rng_seed: int, broken := 0) -> void:
 	rng.seed = rng_seed
 	ship = own_ship
-	lay = ShipLayout.of(ship.id)
+	lay = ShipLayout.of(ship.id, ship.get("grown", 0))
 	data = lay.data
 	sector = Sectors.ALL[sector_id]
 	for letter: String in lay.rooms:

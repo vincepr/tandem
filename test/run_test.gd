@@ -108,6 +108,51 @@ func test_a_plate_from_the_trader_goes_to_the_workshop() -> void:
 	assert_int(r.scrap).is_equal(5)
 
 
+func test_the_trader_builds_on_a_gun_then_a_bay_until_the_ship_is_full() -> void:
+	for id: String in Ships.OURS:
+		var r := _run()
+		_agree(r, Ships.OURS.keys().find(id))
+		r.scrap = 400
+		r._open_shop()
+		var last: int = r.shop.offers.size() - 1
+		var had: Dictionary = Ships.OURS[id]
+		for i in 5:
+			r.command(1, {"c": "mark", "i": last})
+			r.command(2, {"c": "mark", "i": last})
+			var now := Ships.get_ship(id, r.ship.grown)
+			assert_int(r.ship.grown).is_equal(mini(i + 1, 4))
+			assert_int(now.mounts.size()).is_equal(had.mounts.size() + [1, 1, 2, 2, 2][i])
+			assert_int(now.aux).is_equal(had.aux + [0, 1, 1, 2, 2][i])
+		assert_int(r.scrap).is_equal(400 - 4 * Ships.GROW.price)
+		r.cargo = ["pulse", "press"]
+		assert_bool(r.fit("w%d" % had.mounts.size(), "pulse")).is_true()
+		assert_bool(r.fit("a%d" % had.aux, "press")).is_true()
+		r._fly("yard")
+		assert_str(r.flight.guns["w%d" % had.mounts.size()].id).is_equal("pulse")
+		assert_int(r.flight.guns.size()).is_equal(had.mounts.size() + 2)
+
+
+func test_selling_needs_both_and_brings_two_thirds() -> void:
+	var r := _run()
+	_agree(r, 0)
+	r.scrap = 0
+	r.cargo = ["drone", "drone"]
+	r._open_shop()
+	r.command(1, {"c": "sell", "item": "drone"})
+	assert_int(r.scrap).is_equal(0)
+	r.command(1, {"c": "sell", "item": "drone"})
+	r.command(2, {"c": "sell", "item": "drone"})
+	assert_int(r.scrap).override_failure_message("the first one took it back").is_equal(0)
+	r.command(1, {"c": "sell", "item": "drone"})
+	assert_int(r.scrap).is_equal(20)
+	assert_array(r.cargo).contains_exactly(["drone"])
+	r.command(1, {"c": "sell", "item": "pulse"})
+	r.command(2, {"c": "sell", "item": "pulse"})
+	assert_int(r.scrap).override_failure_message("it still sits in its slot").is_equal(20)
+	for id: String in Items.WEAPONS.keys() + Items.MODULES.keys():
+		assert_int(Items.resale(id)).is_less(int(Items.get_item(id).price))
+
+
 func test_slots_respect_size_and_power_and_lose_nothing() -> void:
 	var r := _run()
 	_agree(r, 0)
